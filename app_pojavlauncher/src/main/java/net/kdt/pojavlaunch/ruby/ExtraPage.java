@@ -68,10 +68,22 @@ public class ExtraPage extends Page {
                 });
             });
         };
-        Ui.add(content, Ui.button(c, "Link Discord", true, v -> {
+        LinearLayout linkRow = Ui.row(c);
+        Button link = Ui.button(c, "Link Discord", true, v -> {
             prefs(c).edit().putString("discordId", id.getText().toString().trim()).apply();
             load.run();
-        }));
+        });
+        android.graphics.drawable.LayerDrawable blue = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{Ui.box(c, 0xFF2C338F, 10), Ui.box(c, 0xFF5865F2, 10)});
+        blue.setLayerInset(1, 0, 0, 0, Ui.dp(c, 3));
+        link.setBackground(blue);
+        Fx.shine(link);
+        Ui.add(linkRow, link, 0, Ui.dp(c, 44), 1);
+        Ui.add(linkRow, Ui.button(c, "?", false, v -> new AlertDialog.Builder(c)
+                .setTitle("Discord ID")
+                .setMessage("١. افتح Discord واضغط صورتك تحت (You).\n٢. اضغط الترس ⚙ ثم Advanced.\n٣. فعّل Developer Mode.\n٤. ارجع لملفك، اضغط ⋯ ثم Copy User ID.\n٥. الصقه هنا واضغط Link Discord.\n\n1. Open Discord and tap your avatar (You).\n2. Tap the gear, then Advanced.\n3. Turn on Developer Mode.\n4. Back on your profile, tap ⋯ then Copy User ID.\n5. Paste it here and tap Link Discord.")
+                .setPositiveButton("OK", null).show()), Ui.dp(c, 48), Ui.dp(c, 44), 0);
+        Ui.add(content, linkRow);
         Ui.add(content, tier);
         Ui.add(content, kit);
         toggle(c, "showMine", "Show my tier", true);
@@ -79,21 +91,32 @@ public class ExtraPage extends Page {
         load.run();
 
         section(c, "Capes");
-        Ui.add(content, Ui.button(c, "Remove cape", false, v -> equip(account, null)));
-        Ui.run(() -> new JSONObject(Net.text(Site.URL + "/api/cosmetics")).getJSONArray("capes"), (JSONArray capes, String error) -> {
-            if (capes == null) { status(error); return; }
-            for (int i = 0; i < capes.length(); i++) cape(c, account, capes.optString(i));
-        });
+        CapeView doll = new CapeView(c, account);
+        Ui.add(content, doll, LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 280), 0);
+        HorizontalScrollView scroll = new HorizontalScrollView(c);
+        LinearLayout picks = Ui.row(c);
+        scroll.addView(picks);
+        Ui.add(content, scroll);
+        Ui.add(content, Ui.button(c, "Remove cape", false, v -> { doll.show(null); equip(account, null); }));
+        Ui.run(() -> {
+            JSONArray capes = new JSONObject(Net.text(Site.URL + "/api/cosmetics")).getJSONArray("capes");
+            doll.post(() -> {
+                for (int i = 0; i < capes.length(); i++) cape(c, account, doll, picks, capes.optString(i));
+            });
+            return new JSONObject(Net.text(Site.URL + "/api/cosmetics/player/" + account.username)).optString("cape");
+        }, (String mine, String error) -> { if (mine != null) doll.show(mine); else status(error); });
     }
 
-    private void cape(Context c, MinecraftAccount account, String name) {
-        LinearLayout row = Ui.row(c);
-        ImageView picture = new ImageView(c);
-        Ui.add(row, picture, Ui.dp(c, 60), Ui.dp(c, 90), 0);
-        Ui.add(row, Ui.button(c, "Wear " + name, false, v -> equip(account, name)));
-        Ui.add(content, row);
+    private void cape(Context c, MinecraftAccount account, CapeView doll, LinearLayout picks, String name) {
+        ImageButton pick = new ImageButton(c);
+        pick.setBackground(Ui.box(c, Ui.PANEL, 10));
+        pick.setContentDescription(name);
+        pick.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        pick.setOnClickListener(v -> { doll.show(name); equip(account, name); });
+        Ui.add(picks, pick, Ui.dp(c, 68), Ui.dp(c, 96), 0);
+        ((LinearLayout.LayoutParams) pick.getLayoutParams()).rightMargin = Ui.dp(c, 8);
         Ui.run(() -> Net.bytes(Site.URL + "/cosmetics/preview/" + name + ".png"), (byte[] png, String error) -> {
-            if (png != null) picture.setImageBitmap(BitmapFactory.decodeByteArray(png, 0, png.length));
+            if (png != null) pick.setImageBitmap(CapeView.front(BitmapFactory.decodeByteArray(png, 0, png.length)));
         });
     }
 

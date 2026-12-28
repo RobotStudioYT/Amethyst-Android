@@ -39,7 +39,7 @@ public final class Home {
         web.loadUrl("file:///android_asset/ruby/scene.html");
     }
 
-    private static String skin(MinecraftAccount account) throws Exception {
+    static String skin(MinecraftAccount account) throws Exception {
         if (account == null) return fallback();
         if (account.isEly) return "data:image/png;base64," + Base64.encodeToString(Ely.skin(account.username), Base64.NO_WRAP);
         String id = account.profileId.replace("-", "");
@@ -51,7 +51,7 @@ public final class Home {
     }
 
     /** Plain skin for players without one. */
-    private static String fallback() {
+    static String fallback() {
         Bitmap b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
         b.eraseColor(0xFF8A5A44);
         ByteArrayOutputStream out = new ByteArrayOutputStream();

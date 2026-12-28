@@ -29,6 +29,7 @@ public class SkinsPage extends Page {
 
     private MinecraftAccount account;
     private ImageView preview;
+    private CapeView doll;
     private CheckBox slim;
     private LinearLayout mojang, ruby;
 
@@ -55,7 +56,8 @@ public class SkinsPage extends Page {
             return;
         }
         preview = new ImageView(c);
-        Ui.add(content, preview, LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 180), 0);
+        doll = new CapeView(c, account);
+        Ui.add(content, doll, LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 280), 0);
         slim = new CheckBox(c);
         slim.setText("Slim arms");
         slim.setTextColor(Ui.TEXT);
@@ -183,13 +185,15 @@ public class SkinsPage extends Page {
             boolean any = false;
             for (Cape cape : capes) {
                 any |= cape.active;
-                card(ruby, cape.image, cape.id, cape.active, () -> wearRuby(cape.id));
+                if (cape.active) doll.show(cape.id);
+                card(ruby, CapeView.front(cape.image), cape.id, cape.active, () -> wearRuby(cape.id));
             }
             card(ruby, null, "No cape", !any, () -> wearRuby(null));
         });
     }
 
     private void wearRuby(String cape) {
+        doll.show(cape);
         status("Saving...");
         Ui.run(() -> {
             Site.prove(account, "/api/cosmetics/equip", new JSONObject().put("cape", cape == null ? JSONObject.NULL : cape));
