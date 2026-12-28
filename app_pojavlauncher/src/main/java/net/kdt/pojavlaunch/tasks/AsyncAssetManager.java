@@ -132,6 +132,9 @@ public class AsyncAssetManager {
                     shouldUpdate = false;
             }
 
+            // An interrupted first run can leave the version file without the libraries
+            if (!new File(rootDir + "/" + pathToLwjglNatives + "/liblwjgl.so").exists()) shouldUpdate = true;
+
             if (shouldUpdate) {
                 Log.i("UnpackLwjgl", lwjglVer + " was installed manually, or does not exist, unpacking new...");
                 String[] fileList = am.list("components/" + pathToLwjglNatives);
