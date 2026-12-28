@@ -26,7 +26,17 @@ public class SelectAuthFragment extends Fragment {
         Button mLocalButton = view.findViewById(R.id.button_local_authentication);
 
         view.findViewById(R.id.button_ely_authentication).setOnClickListener(v -> Tools.swapFragment(requireActivity(), net.kdt.pojavlaunch.ruby.ElyLoginPage.class, "ElyLoginPage", null));
+        logo(mMicrosoftButton, R.drawable.ruby_microsoft);
+        logo(view.<android.widget.Button>findViewById(R.id.button_ely_authentication), R.drawable.ruby_ely);
         mMicrosoftButton.setOnClickListener(v -> Tools.swapFragment(requireActivity(), MicrosoftLoginFragment.class, MicrosoftLoginFragment.TAG, null));
         mLocalButton.setOnClickListener(v -> hasNoOnlineProfileDialog(requireActivity(), () -> Tools.swapFragment(requireActivity(), LocalLoginFragment.class, LocalLoginFragment.TAG, null)));
+    }
+
+    private void logo(android.widget.Button button, int res) {
+        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(button.getContext(), res);
+        int size = (int) (24 * getResources().getDisplayMetrics().density);
+        icon.setBounds(0, 0, size, size);
+        button.setCompoundDrawables(icon, null, null, null);
+        button.setPadding(size, button.getPaddingTop(), size, button.getPaddingBottom());
     }
 }

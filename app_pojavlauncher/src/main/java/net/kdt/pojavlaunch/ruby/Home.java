@@ -41,7 +41,7 @@ public final class Home {
 
     private static String skin(MinecraftAccount account) throws Exception {
         if (account == null) return fallback();
-        if (account.isEly) return "data:image/png;base64," + Base64.encodeToString(Net.bytes("https://skinsystem.ely.by/skins/" + account.username + ".png"), Base64.NO_WRAP);
+        if (account.isEly) return "data:image/png;base64," + Base64.encodeToString(Ely.skin(account.username), Base64.NO_WRAP);
         String id = account.profileId.replace("-", "");
         JSONObject profile = Net.json("https://sessionserver.mojang.com/session/minecraft/profile/" + id);
         String encoded = profile.getJSONArray("properties").getJSONObject(0).getString("value");

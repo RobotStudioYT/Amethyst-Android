@@ -36,7 +36,8 @@ public class MinecraftAccount {
     void updateSkinFace(String uuid) {
         try {
             File skinFile = getSkinFaceFile(username);
-            Tools.downloadFile("https://mc-heads.net/head/" + uuid + "/100", skinFile.getAbsolutePath());
+            if (isEly) net.kdt.pojavlaunch.ruby.Ely.face(username, skinFile);
+            else Tools.downloadFile("https://mc-heads.net/head/" + uuid + "/100", skinFile.getAbsolutePath());
             
             Log.i("SkinLoader", "Update skin face success");
         } catch (IOException e) {
