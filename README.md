@@ -1,3 +1,9 @@
+# Ruby Launcher (Android)
+
+A modified version of [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android), licensed under LGPL-3.0 (see LICENSE). Changed in December 2026: name, app id, icons, colors and CI.
+
+---
+
 <h1 align="center">Angel Aura Amethyst</h1>
 
 <img src="https://github.com/AngelAuraMC/Amethyst-Android/blob/v3_openjdk/app_pojavlauncher/src/main/assets/amethyst.png" align="left" width="130" height="130" alt="Amethyst logo">
