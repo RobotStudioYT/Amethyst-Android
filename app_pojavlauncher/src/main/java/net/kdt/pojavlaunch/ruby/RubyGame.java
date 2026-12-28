@@ -26,6 +26,7 @@ public final class RubyGame {
     }
 
     public static void prepare(Context context, MinecraftAccount account, File gameDir, String versionId) {
+        if (account.isEly) Ely.prepare(account);
         Context app = context.getApplicationContext();
         Thread worker = new Thread(() -> {
             try {

@@ -133,6 +133,10 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
 
     /* Triggered when we need to perform mojang login */
     private final ExtraListener<String[]> mMojangLoginListener = (key, value) -> {
+        if("ely".equals(value[1])){
+            MinecraftAccount saved = MinecraftAccount.load(value[0]);
+            if(saved != null) mDoneListener.onLoginDone(saved);
+        }
         if(value[1].isEmpty()){ // Test mode
             MinecraftAccount account = new MinecraftAccount();
             account.username = value[0];

@@ -467,6 +467,7 @@ public final class Tools {
         List<String> javaArgList = new ArrayList<>();
 
         getCacioJavaArgs(javaArgList, runtime.javaVersion == 8, activity);
+        if (minecraftAccount.isEly) javaArgList.add(net.kdt.pojavlaunch.ruby.Ely.agentArg());
 
         if (versionInfo.logging != null) {
             String configFile = Tools.DIR_DATA + "/security/" + versionInfo.logging.client.file.id.replace("client", "log4j-rce-patch");

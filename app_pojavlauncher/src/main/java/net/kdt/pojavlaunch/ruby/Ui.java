@@ -65,13 +65,21 @@ public final class Ui {
         Context c = button.getContext();
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_pressed}, box(c, primary ? 0xFFBD1538 : LINE, 10));
-        states.addState(new int[]{}, box(c, primary ? ACCENT : PANEL, 10));
+        states.addState(new int[]{}, primary ? raised(c) : box(c, PANEL, 10));
         button.setBackground(states);
         button.setTextColor(TEXT);
         button.setAllCaps(false);
         button.setMinHeight(dp(c, 40));
         button.setMinimumHeight(dp(c, 40));
         button.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+    }
+
+    /** The desktop's ruby button with its darker bottom edge. */
+    private static android.graphics.drawable.Drawable raised(Context c) {
+        android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{box(c, 0xFF9E1233, 10), box(c, 0xFFE0184A, 10)});
+        d.setLayerInset(1, 0, 0, 0, dp(c, 3));
+        return d;
     }
 
     static Button button(Context c, String label, boolean primary, View.OnClickListener click) {

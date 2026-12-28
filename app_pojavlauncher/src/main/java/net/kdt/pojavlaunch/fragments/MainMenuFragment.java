@@ -122,7 +122,7 @@ public class MainMenuFragment extends Fragment {
         Button button = new Button(rail.getContext());
         button.setText(label);
         button.setTextSize(12);
-        Ui.style(button, false);
+        Ui.style(button, !"Extra".equals(label));
         net.kdt.pojavlaunch.ruby.Fx.icon(button, label);
         button.setOnClickListener(click);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);

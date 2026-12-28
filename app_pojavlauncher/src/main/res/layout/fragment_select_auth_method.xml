@@ -46,10 +46,23 @@
         android:text="Local account"
         android:textSize="@dimen/_12ssp"
         android:layout_marginHorizontal="@dimen/_25sdp"
-        app:layout_constraintBottom_toBottomOf="@id/login_menu"
+        app:layout_constraintBottom_toTopOf="@+id/button_ely_authentication"
         app:layout_constraintEnd_toEndOf="@+id/login_menu"
         app:layout_constraintHorizontal_bias="1.0"
         app:layout_constraintStart_toStartOf="@+id/login_menu"
         app:layout_constraintTop_toBottomOf="@+id/button_microsoft_authentication" />
+    <com.kdt.mcgui.MineButton
+        android:layout_marginTop="@dimen/_20sdp"
+        android:id="@+id/button_ely_authentication"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Ely.by account"
+        android:textSize="@dimen/_12ssp"
+        android:layout_marginHorizontal="@dimen/_25sdp"
+        app:layout_constraintBottom_toBottomOf="@id/login_menu"
+        app:layout_constraintEnd_toEndOf="@+id/login_menu"
+        app:layout_constraintHorizontal_bias="1.0"
+        app:layout_constraintStart_toStartOf="@+id/login_menu"
+        app:layout_constraintTop_toBottomOf="@+id/button_local_authentication" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
