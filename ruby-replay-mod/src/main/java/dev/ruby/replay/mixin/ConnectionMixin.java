@@ -14,7 +14,8 @@ public abstract class ConnectionMixin {
     @Inject(method = "channelActive", at = @At("TAIL"))
     private void rubyStart(ChannelHandlerContext context, CallbackInfo info) {
         // Singleplayer connections have no "splitter": nothing is serialised there
-        if (((Connection) (Object) this).getReceiving() == PacketFlow.CLIENTBOUND && context.pipeline().get("splitter") != null) {
+        if (((Connection) (Object) this).getReceiving() == PacketFlow.CLIENTBOUND && context.pipeline().get("splitter") != null
+                && !(context.channel() instanceof io.netty.channel.embedded.EmbeddedChannel)) {
             Recorder.start(context.channel());
         }
     }

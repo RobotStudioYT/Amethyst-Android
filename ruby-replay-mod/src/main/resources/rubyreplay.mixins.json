@@ -1,2 +1,2 @@
 { "required": true, "package": "dev.ruby.replay.mixin", "compatibilityLevel": "JAVA_21",
-  "client": ["ConnectionMixin", "MinecraftMixin"], "injectors": { "defaultRequire": 1 } }
+  "client": ["ConnectionMixin", "MinecraftMixin", "TitleScreenMixin", "GuiMixin"], "injectors": { "defaultRequire": 1 } }

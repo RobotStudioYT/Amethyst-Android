@@ -12,5 +12,6 @@ public abstract class MinecraftMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void rubyTick(CallbackInfo info) {
         Recorder.tick((Minecraft) (Object) this);
+        dev.ruby.replay.Player.tick((Minecraft) (Object) this);
     }
 }
