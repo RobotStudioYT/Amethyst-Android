@@ -13,6 +13,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ImageButton;
 import android.widget.Toast;
 
@@ -31,6 +33,11 @@ import net.kdt.pojavlaunch.extra.ExtraCore;
 import net.kdt.pojavlaunch.modloaders.LWJGL3ifyUtils;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.progresskeeper.ProgressKeeper;
+import net.kdt.pojavlaunch.ruby.Home;
+import net.kdt.pojavlaunch.ruby.ModsPage;
+import net.kdt.pojavlaunch.ruby.ShotsPage;
+import net.kdt.pojavlaunch.ruby.SkinsPage;
+import net.kdt.pojavlaunch.ruby.Ui;
 import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
 import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
@@ -41,6 +48,7 @@ public class MainMenuFragment extends Fragment {
     public static final String TAG = "MainMenuFragment";
 
     private mcVersionSpinner mVersionSpinner;
+    private FrameLayout mBanner;
 
     public MainMenuFragment(){
         super(R.layout.fragment_launcher);
@@ -48,27 +56,33 @@ public class MainMenuFragment extends Fragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        Button mNewsButton = view.findViewById(R.id.news_button);
-        Button mDiscordButton = view.findViewById(R.id.discord_button);
-        Button mCustomControlButton = view.findViewById(R.id.custom_control_button);
-        Button mInstallJarButton = view.findViewById(R.id.install_jar_button);
-        Button mShareLogsButton = view.findViewById(R.id.share_logs_button);
-        Button mOpenDirectoryButton = view.findViewById(R.id.open_files_button);
+        LinearLayout rail = (LinearLayout) view.findViewById(R.id.ruby_rail);
+        mBanner = (FrameLayout) view.findViewById(R.id.ruby_banner);
+        page(rail, "Skins", SkinsPage.class);
+        page(rail, "Discover", ModsPage.class);
+        page(rail, "Screenshots", ShotsPage.class);
+        item(rail, "Game folder", v -> {
+            if (Tools.isDemoProfile(v.getContext())){ // Say a different message when on demo profile since they might see the hidden demo folder
+                hasNoOnlineProfileDialog(getActivity(), getString(R.string.demo_unsupported), getString(R.string.change_account));
+            } else if (!hasOnlineProfile()) { // Otherwise display the generic pop-up to log in
+                hasNoOnlineProfileDialog(requireActivity());
+            } else openPath(v.getContext(), getCurrentProfileDirectory(), false);
+        });
+        item(rail, "Controls", v -> startActivity(new Intent(requireContext(), CustomControlsActivity.class)));
+        Button jar = item(rail, "Run .jar", v -> {
+            if (hasOnlineProfile()) runInstallerWithConfirmation(false);
+            else hasNoOnlineProfileDialog(requireActivity());
+        });
+        jar.setOnLongClickListener(v -> {
+            if (hasOnlineProfile()) runInstallerWithConfirmation(true);
+            return true;
+        });
+        item(rail, "Share logs", v -> shareLog(requireContext()));
 
-        ImageButton mEditProfileButton = view.findViewById(R.id.edit_profile_button);
-        Button mPlayButton = view.findViewById(R.id.play_button);
-        mVersionSpinner = view.findViewById(R.id.mc_version_spinner);
+        ImageButton mEditProfileButton = (ImageButton) view.findViewById(R.id.edit_profile_button);
+        Button mPlayButton = (Button) view.findViewById(R.id.play_button);
+        mVersionSpinner = (mcVersionSpinner) view.findViewById(R.id.mc_version_spinner);
 
-        mNewsButton.setOnClickListener(v -> Tools.openURL(requireActivity(), Tools.URL_HOME));
-        mDiscordButton.setOnClickListener(v -> Tools.openURL(requireActivity(), getString(R.string.discord_invite)));
-        mCustomControlButton.setOnClickListener(v -> startActivity(new Intent(requireContext(), CustomControlsActivity.class)));
-        if (hasOnlineProfile()) {
-            mInstallJarButton.setOnClickListener(v -> runInstallerWithConfirmation(false));
-            mInstallJarButton.setOnLongClickListener(v -> {
-                runInstallerWithConfirmation(true);
-                return true;
-            });
-        } else mInstallJarButton.setOnClickListener(v -> hasNoOnlineProfileDialog(requireActivity()));
         mEditProfileButton.setOnClickListener(v -> mVersionSpinner.openProfileEditor(requireActivity()));
 
         mPlayButton.setOnClickListener(v -> {
@@ -85,22 +99,23 @@ public class MainMenuFragment extends Fragment {
             } else ExtraCore.setValue(ExtraConstants.LAUNCH_GAME, true);
         });
 
-        mShareLogsButton.setOnClickListener((v) -> shareLog(requireContext()));
+        Ui.style(mPlayButton, true);
+    }
 
-        mOpenDirectoryButton.setOnClickListener((v)-> {
-            if (Tools.isDemoProfile(v.getContext())){ // Say a different message when on demo profile since they might see the hidden demo folder
-                hasNoOnlineProfileDialog(getActivity(), getString(R.string.demo_unsupported), getString(R.string.change_account));
-            } else if (!hasOnlineProfile()) { // Otherwise display the generic pop-up to log in
-                hasNoOnlineProfileDialog(requireActivity());
-            } else openPath(v.getContext(), getCurrentProfileDirectory(), false);
+    private Button item(LinearLayout rail, String label, View.OnClickListener click) {
+        Button button = new Button(rail.getContext());
+        button.setText(label);
+        button.setTextSize(12);
+        Ui.style(button, false);
+        button.setOnClickListener(click);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = 6;
+        rail.addView(button, params);
+        return button;
+    }
 
-        });
-
-
-        mNewsButton.setOnLongClickListener((v)->{
-            Tools.swapFragment(requireActivity(), GamepadMapperFragment.class, GamepadMapperFragment.TAG, null);
-            return true;
-        });
+    private void page(LinearLayout rail, String label, Class<? extends Fragment> page) {
+        item(rail, label, v -> Tools.swapFragment(requireActivity(), page, page.getSimpleName(), null));
     }
 
     private File getCurrentProfileDirectory() {
@@ -116,6 +131,7 @@ public class MainMenuFragment extends Fragment {
     public void onResume() {
         super.onResume();
         mVersionSpinner.reloadProfiles();
+        Home.banner(mBanner);
     }
 
     private void runInstallerWithConfirmation(boolean isCustomArgs) {
