@@ -28,14 +28,14 @@ import java.util.zip.GZIPOutputStream;
  */
 public final class Recorder {
     private static final Logger LOG = LoggerFactory.getLogger("RubyReplay");
-    private static final int PACKET = 0, PLAYER = 1, INVENTORY = 2, SCREEN = 3;
+    private static final int PACKET = 0, PLAYER = 1, INVENTORY = 2, SCREEN = 3, MARK = 4;
 
     private static DataOutputStream out;
     private static Channel channel;
     private static Path file;
     private static long began;
     private static byte[] inventory, screen;
-    private static boolean announced;
+    private static boolean used, live;
 
     public static synchronized void start(Channel connection) {
         close();
@@ -55,7 +55,7 @@ public final class Recorder {
         channel = connection;
         began = System.currentTimeMillis();
         inventory = screen = null;
-        announced = false;
+        used = live = false;
         // Raw packets, after decompression and before decoding
         connection.pipeline().addAfter("splitter", "ruby_tap", new ChannelInboundHandlerAdapter() {
             @Override
@@ -88,7 +88,7 @@ public final class Recorder {
             try {
                 out.close();
                 // Server list pings connect too: keep only files where the player got into the world
-                if (!announced) Files.deleteIfExists(file);
+                if (!used) Files.deleteIfExists(file);
             } catch (IOException e) {
                 LOG.error("Could not finish the recording", e);
             }
@@ -97,14 +97,27 @@ public final class Recorder {
         channel = null;
     }
 
+    /** True while connected to a server with the recorder attached. */
+    public static boolean available() {
+        return out != null;
+    }
+
+    public static String label() {
+        return live ? "Pause recording" : used ? "Resume recording" : "START RECORDING";
+    }
+
+    /** The world is captured from the start; these marks say which parts the replay shows. */
+    public static synchronized void toggle() {
+        if (out == null) return;
+        live = !live;
+        used = true;
+        write(channel, MARK, new byte[]{(byte) (live ? 1 : 0)});
+    }
+
     /** What the server does not send back: own movement, hotbar, inventory and open screens. */
     public static synchronized void tick(Minecraft game) {
         LocalPlayer player = game.player;
         if (out == null || player == null || game.level == null) return;
-        if (!announced) {
-            announced = true;
-            player.displayClientMessage(Component.literal("§c● REC §fRuby Replay"), false);
-        }
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             DataOutputStream data = new DataOutputStream(bytes);
@@ -115,6 +128,7 @@ public final class Recorder {
             data.writeFloat(player.getXRot());
             data.writeByte(player.getInventory().getSelectedSlot());
             data.writeByte((player.swinging ? 1 : 0) | (player.isCrouching() ? 2 : 0));
+            data.writeByte(game.options.getCameraType().ordinal());
             write(channel, PLAYER, bytes.toByteArray());
 
             RegistryFriendlyByteBuf items = new RegistryFriendlyByteBuf(Unpooled.buffer(), game.level.registryAccess());

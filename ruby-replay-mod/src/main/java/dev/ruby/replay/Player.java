@@ -4,6 +4,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -38,7 +39,8 @@ public final class Player {
     private static double[] pose, last;
     private static byte[] inventory, screen;
     private static int flags;
-    private static boolean swung;
+    private static boolean swung, live;
+    private static int camera;
 
     static void start(Minecraft game, File file, Screen parent) {
         List<Entry> list = new ArrayList<>();
@@ -63,6 +65,8 @@ public final class Player {
         inventory = screen = null;
         flags = 0;
         swung = false;
+        camera = 0;
+        live = list.stream().noneMatch(e -> e.type == 4); // older recordings have no marks
 
         Connection connection = new Connection(PacketFlow.CLIENTBOUND);
         channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
@@ -89,7 +93,10 @@ public final class Player {
         // Before the world exists, packets go in as fast as the client accepts them
         for (int fed = 0; next < entries.size() && fed < 2000; fed++) {
             Entry e = entries.get(next);
-            if (e.time > time && game.level != null) break;
+            if (game.level != null) {
+                if (!live) time = Math.max(time, e.time); // skip what was not recorded
+                else if (e.time > time) break;
+            }
             if (e.type == 0) {
                 boolean feed = loggedIn || (e.data.length > 0 && e.data[0] == 2); // login: only "finished"
                 if (feed) {
@@ -103,10 +110,13 @@ public final class Player {
                     pose = new double[]{in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat()};
                     selected = in.readByte();
                     flags = in.available() > 0 ? in.readByte() : 0; // not in older recordings
+                    camera = in.available() > 0 ? in.readByte() : 0;
                 } catch (IOException ignored) {
                 }
             } else if (e.type == 2) {
                 inventory = e.data;
+            } else if (e.type == 4) {
+                live = e.data[0] == 1;
             } else {
                 screen = e.data;
             }
@@ -132,6 +142,7 @@ public final class Player {
         last = pose;
         player.getInventory().setSelectedSlot(selected);
         player.setPose((flags & 2) != 0 ? Pose.CROUCHING : Pose.STANDING);
+        game.options.setCameraType(CameraType.values()[camera]);
         boolean swinging = (flags & 1) != 0;
         if (swinging && !swung) player.swing(InteractionHand.MAIN_HAND);
         swung = swinging;
@@ -184,6 +195,7 @@ public final class Player {
 
     private static void stop() {
         entries = null;
+        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
         channel.close();
         channel = null;
     }
