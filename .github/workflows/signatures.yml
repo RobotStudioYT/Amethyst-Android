@@ -1,0 +1,29 @@
+name: Minecraft signatures
+on:
+  push:
+    paths: ['.github/workflows/signatures.yml']
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.1" }
+      - run: gradle build
+        working-directory: ruby-replay-mod
+      - name: Dump the classes the player needs
+        run: |
+          CP=$(find ruby-replay-mod/.gradle "$HOME/.gradle" -name '*.jar' -path '*minecraft*' ! -name '*sources*' | tr '\n' ':')
+          for c in network.Connection client.Minecraft client.multiplayer.ClientHandshakePacketListenerImpl \
+            client.multiplayer.ClientConfigurationPacketListenerImpl client.multiplayer.ClientCommonPacketListenerImpl \
+            client.multiplayer.ClientPacketListener client.multiplayer.CommonListenerCookie client.multiplayer.ServerData \
+            client.multiplayer.LevelLoadTracker client.multiplayer.TransferState client.telemetry.ClientTelemetryManager \
+            network.protocol.configuration.ConfigurationProtocols network.protocol.login.LoginProtocols \
+            client.gui.screens.TitleScreen client.gui.screens.Screen client.player.LocalPlayer world.level.GameType; do
+            javap -p -cp "$CP" net.minecraft.$c >> signatures.txt 2>&1 || true
+          done
+          wc -l signatures.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: signatures, path: signatures.txt }
