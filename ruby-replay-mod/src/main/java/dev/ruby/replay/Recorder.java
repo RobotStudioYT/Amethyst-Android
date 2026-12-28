@@ -114,6 +114,7 @@ public final class Recorder {
             data.writeFloat(player.getYRot());
             data.writeFloat(player.getXRot());
             data.writeByte(player.getInventory().getSelectedSlot());
+            data.writeByte((player.swinging ? 1 : 0) | (player.isCrouching() ? 2 : 0));
             write(channel, PLAYER, bytes.toByteArray());
 
             RegistryFriendlyByteBuf items = new RegistryFriendlyByteBuf(Unpooled.buffer(), game.level.registryAccess());

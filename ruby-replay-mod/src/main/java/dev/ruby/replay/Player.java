@@ -1,23 +1,25 @@
 package dev.ruby.replay;
 
-import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
 import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.network.Connection;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameType;
 import org.slf4j.LoggerFactory;
 
 import java.io.*;
@@ -25,7 +27,7 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.zip.GZIPInputStream;
 
-/** Plays a recording through an in-memory connection. The viewer is a spectator: a free camera. */
+/** Plays a recording through an in-memory connection, seen through the recorded player’s eyes. */
 public final class Player {
     private record Entry(int time, int type, byte[] data) {}
 
@@ -33,12 +35,10 @@ public final class Player {
     private static EmbeddedChannel channel;
     private static int next, time, selected, ticks;
     private static boolean loggedIn;
-    private static RemotePlayer ghost;
-    private static double[] pose;
+    private static double[] pose, last;
     private static byte[] inventory, screen;
-    private static final ItemStack[] hotbar = new ItemStack[9];
-    private static final List<ItemStack> open = new ArrayList<>();
-    private static String title;
+    private static int flags;
+    private static boolean swung;
 
     static void start(Minecraft game, File file, Screen parent) {
         List<Entry> list = new ArrayList<>();
@@ -59,12 +59,10 @@ public final class Player {
         entries = list;
         next = time = selected = ticks = 0;
         loggedIn = false;
-        ghost = null;
-        pose = null;
+        pose = last = null;
         inventory = screen = null;
-        title = null;
-        Arrays.fill(hotbar, ItemStack.EMPTY);
-        open.clear();
+        flags = 0;
+        swung = false;
 
         Connection connection = new Connection(PacketFlow.CLIENTBOUND);
         channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
@@ -83,7 +81,7 @@ public final class Player {
         if (entries == null) return;
         channel.runPendingTasks();
         channel.outboundMessages().clear(); // nobody is listening
-        if (!channel.isOpen() || (ghost != null && game.level == null)) {
+        if (!channel.isOpen() || (ticks > 0 && game.level == null)) {
             stop();
             return;
         }
@@ -104,6 +102,7 @@ public final class Player {
                     DataInputStream in = new DataInputStream(new ByteArrayInputStream(e.data));
                     pose = new double[]{in.readDouble(), in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat()};
                     selected = in.readByte();
+                    flags = in.available() > 0 ? in.readByte() : 0; // not in older recordings
                 } catch (IOException ignored) {
                 }
             } else if (e.type == 2) {
@@ -113,83 +112,79 @@ public final class Player {
             }
             next++;
         }
-        if (game.level == null || game.player == null || game.gameMode == null) return;
-        game.gameMode.setLocalMode(GameType.SPECTATOR);
+        LocalPlayer player = game.player;
+        if (game.level == null || player == null || pose == null) return;
+        ticks++;
+        // The viewer is the recorded player: first person, with the game's own HUD
         try {
-            if (ghost == null || ghost.level() != game.level || ghost.isRemoved()) {
-                ghost = new RemotePlayer(game.level, new GameProfile(UUID.randomUUID(), game.getUser().getName()));
-                ghost.setId(-4242);
-                game.level.addEntity(ghost);
-            }
             if (inventory != null) readInventory(game);
             if (screen != null) readScreen(game);
         } catch (Exception e) {
-            LoggerFactory.getLogger("RubyReplay").error("Could not show the recorded player", e);
+            LoggerFactory.getLogger("RubyReplay").error("Could not show the recorded inventory", e);
+            inventory = screen = null;
         }
-        if (pose != null) {
-            ghost.setOldPosAndRot();
-            ghost.setPos(pose[0], pose[1], pose[2]);
-            ghost.setYRot((float) pose[3]);
-            ghost.setXRot((float) pose[4]);
-            ghost.setYHeadRot((float) pose[3]);
-            ghost.setYBodyRot((float) pose[3]);
-            ghost.getInventory().setSelectedSlot(selected);
-            // Put the camera next to the player once
-            if (++ticks == 20) game.player.setPos(pose[0], pose[1] + 2, pose[2]);
-        }
-        if (next >= entries.size() && ticks > 0 && ticks < 1000000) {
+        double[] from = last == null ? pose : last;
+        place(player, from);
+        player.setOldPosAndRot();
+        place(player, pose);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.calculateEntityAnimation(false);
+        last = pose;
+        player.getInventory().setSelectedSlot(selected);
+        player.setPose((flags & 2) != 0 ? Pose.CROUCHING : Pose.STANDING);
+        boolean swinging = (flags & 1) != 0;
+        if (swinging && !swung) player.swing(InteractionHand.MAIN_HAND);
+        swung = swinging;
+        if (next >= entries.size() && ticks < 1000000) {
             ticks = 1000000;
-            game.player.displayClientMessage(Component.literal("Ruby Replay: end of recording"), false);
+            player.displayClientMessage(Component.literal("Ruby Replay: end of recording"), false);
         }
+    }
+
+    private static void place(LocalPlayer player, double[] at) {
+        player.setPos(at[0], at[1], at[2]);
+        player.setYRot((float) at[3]);
+        player.setXRot((float) at[4]);
+        player.setYHeadRot((float) at[3]);
+        player.setYBodyRot((float) at[3]);
     }
 
     private static void readInventory(Minecraft game) {
         RegistryFriendlyByteBuf in = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(inventory), game.level.registryAccess());
         int size = in.readVarInt();
-        for (int i = 0; i < size; i++) {
-            ItemStack stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(in);
-            if (i < 9) {
-                hotbar[i] = stack;
-                ghost.getInventory().setItem(i, stack);
-            }
-        }
+        for (int i = 0; i < size; i++) game.player.getInventory().setItem(i, ItemStack.OPTIONAL_STREAM_CODEC.decode(in));
         inventory = null;
     }
 
+    /** Containers open from the server's own packets; this fills them, opens the inventory and closes both. */
     private static void readScreen(Minecraft game) {
         RegistryFriendlyByteBuf in = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(screen), game.level.registryAccess());
-        open.clear();
-        title = null;
-        if (in.readBoolean()) {
-            title = in.readUtf();
-            int size = in.readVarInt();
-            for (int i = 0; i < size; i++) open.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(in));
-        }
         screen = null;
+        LocalPlayer player = game.player;
+        boolean shown = in.readBoolean();
+        String title = shown ? in.readUtf() : "";
+        boolean own = shown && title.equals(Component.translatable("container.crafting").getString())
+                && player.containerMenu == player.inventoryMenu;
+        if (own && !(game.screen instanceof InventoryScreen)) game.setScreen(new InventoryScreen(player));
+        boolean container = own || (shown && player.containerMenu != player.inventoryMenu);
+        if (!container) {
+            if (game.screen instanceof AbstractContainerScreen<?>) {
+                game.setScreen(null);
+                player.containerMenu = player.inventoryMenu;
+            }
+            return;
+        }
+        int size = in.readVarInt();
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(in);
+            if (i < player.containerMenu.slots.size()) player.containerMenu.getSlot(i).set(stack);
+        }
+        player.containerMenu.setCarried(ItemStack.OPTIONAL_STREAM_CODEC.decode(in));
     }
 
     private static void stop() {
         entries = null;
         channel.close();
         channel = null;
-        ghost = null;
-    }
-
-    /** The recorded hotbar, and the recorded screen while one was open. */
-    public static void draw(GuiGraphics graphics) {
-        Minecraft game = Minecraft.getInstance();
-        if (entries == null || ghost == null || game.level == null) return;
-        int left = graphics.guiWidth() / 2 - 90, bottom = graphics.guiHeight() - 24;
-        for (int i = 0; i < 9; i++) slot(graphics, game, hotbar[i], left + i * 20, bottom, i == selected);
-        if (title == null) return;
-        int top = 30;
-        graphics.drawString(game.font, title, left, top - 12, 0xFFFFFFFF);
-        for (int i = 0; i < open.size(); i++) slot(graphics, game, open.get(i), left + i % 9 * 20, top + i / 9 * 20, false);
-    }
-
-    private static void slot(GuiGraphics graphics, Minecraft game, ItemStack stack, int x, int y, boolean on) {
-        graphics.fill(x, y, x + 19, y + 19, on ? 0xFFE0184A : 0x90000000);
-        graphics.renderItem(stack, x + 2, y + 2);
-        graphics.renderItemDecorations(game.font, stack, x + 2, y + 2);
     }
 }
