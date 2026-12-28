@@ -29,6 +29,11 @@ jobs:
           branch: buildjre8
           name: jre8-pojav
 
+      - name: Keep arm64 only (smaller APK)
+        run: |
+          find app_pojavlauncher/src/main/assets/components/jre -name 'bin-*' ! -name 'bin-arm64*' -delete
+          sed -i "/defaultConfig *{/a ndk { abiFilters 'arm64-v8a' }" app_pojavlauncher/build.gradle
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           validate-wrappers: false

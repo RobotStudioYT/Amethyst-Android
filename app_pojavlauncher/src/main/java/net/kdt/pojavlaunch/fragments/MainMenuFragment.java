@@ -108,8 +108,8 @@ public class MainMenuFragment extends Fragment {
         button.setTextSize(12);
         Ui.style(button, false);
         button.setOnClickListener(click);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = 6;
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.rightMargin = 8;
         rail.addView(button, params);
         return button;
     }
