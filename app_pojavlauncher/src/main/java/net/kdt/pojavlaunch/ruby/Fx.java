@@ -14,16 +14,16 @@ import androidx.core.graphics.PathParser;
 public final class Fx {
     private static String path(String label) {
         switch (label) {
-            case "Extra": return "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z";
+            case "Extra": return "M12 3l2.6 5.6 6 .7 -4.5 4.1 1.2 6 -5.3 -3 -5.3 3 1.2 -6L3.4 9.3l6 -.7z";
             case "Library": return "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z";
-            case "Versions": return "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10";
-            case "Discover": return "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5";
-            case "Skins": return "M8 3h8v8H8zM4 21v-3a4 4 0 014-4h8a4 4 0 014 4v3";
-            case "Screenshots": return "M3 8h4l2-3h6l2 3h4v11H3zM12 10a3 3 0 100 6 3 3 0 000-6z";
-            case "Folders": return "M3 6a2 2 0 012-2h4l3 3h7a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z";
+            case "Versions": return "M12 2l9 5v10l-9 5 -9 -5V7zM3 7l9 5 9 -5M12 12v10";
+            case "Discover": return "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0 -14zM16 16l5 5";
+            case "Skins": return "M8 3h8v8H8zM4 21v-3a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v3";
+            case "Screenshots": return "M3 8h4l2 -3h6l2 3h4v11H3zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0 -6z";
+            case "Folders": return "M3 6a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2z";
             case "Settings": return "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4";
-            case "Controls": return "M7 7h10a5 5 0 010 10c-2 0-3-2-5-2s-3 2-5 2A5 5 0 017 7zM8 10v4M6 12h4M16 12h.01";
-            case "Run .jar": return "M12 16V4M7 9l5-5 5 5M5 20h14";
+            case "Controls": return "M7 7h10a5 5 0 0 1 0 10c-2 0 -3 -2 -5 -2s-3 2 -5 2A5 5 0 0 1 7 7zM8 10v4M6 12h4M16 12h.01";
+            case "Run .jar": return "M12 16V4M7 9l5 -5 5 5M5 20h14";
             case "Share logs": return "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6";
             default: return null;
         }
