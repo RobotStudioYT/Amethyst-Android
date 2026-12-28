@@ -1,6 +1,9 @@
 package net.kdt.pojavlaunch.ruby;
 
 import android.content.Context;
+import java.io.OutputStream;
+import java.io.IOException;
+import java.io.FileOutputStream;
 import android.content.SharedPreferences;
 import android.util.Log;
 
@@ -78,7 +81,7 @@ public final class RubyGame {
         }
 
         try {
-            replay(mods, version, ExtraPage.prefs(context).getBoolean("replay", false));
+            replay(context, mods, version, ExtraPage.prefs(context).getBoolean("replay", false));
         } catch (Exception e) {
             Log.w("Ruby", "Recording is not available", e);
         }
@@ -113,28 +116,23 @@ public final class RubyGame {
         Net.write(new File(gameDir, "CustomSkinLoader/ExtraList/RubyLauncher.json"), source.toString().getBytes("UTF-8"));
     }
 
-    private static void replay(File mods, String version, boolean on) throws Exception {
-        boolean api = false, flashback = false;
+    /** The recorder ships inside the APK; it is added or removed with the switch. */
+    private static void replay(Context context, File mods, String version, boolean on) throws IOException {
+        // Remove the Flashback this launcher used to install, and anything that depends on it
         File[] present = mods.listFiles();
         if (present != null) for (File f : present) {
             String name = f.getName().toLowerCase(Locale.ROOT);
-            if (name.startsWith("fabric-api") && name.endsWith(".jar")) api = true;
-            if (!name.startsWith("flashback")) continue;
-            String from = on ? ".jar.disabled" : ".jar", to = on ? ".jar" : ".jar.disabled";
-            if (name.endsWith(from)) f.renameTo(new File(mods, f.getName().substring(0, f.getName().length() - from.length()) + to));
-            flashback = true;
+            if (name.startsWith("flashback") && name.endsWith(".jar")) f.renameTo(new File(mods, f.getName() + ".disabled"));
         }
-        if (!on) return;
-        if (!api) modrinth(mods, "fabric-api", version);
-        if (!flashback) modrinth(mods, "flashback", version);
-    }
-
-    private static void modrinth(File mods, String project, String version) throws Exception {
-        String url = "https://api.modrinth.com/v2/project/" + project + "/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22" + version + "%22%5D";
-        JSONArray list = new JSONArray(Net.text(url));
-        if (list.length() == 0) return;
-        JSONObject file = list.getJSONObject(0).getJSONArray("files").getJSONObject(0);
-        Net.download(file.getString("url"), file.getJSONObject("hashes").optString("sha1"), new File(mods, new File(file.getString("filename")).getName()));
+        File jar = new File(mods, "ruby-replay.jar");
+        if (!on || !version.equals("1.21.11")) {
+            jar.delete();
+            return;
+        }
+        try (InputStream in = context.getAssets().open("ruby/ruby-replay.jar"); OutputStream out = new FileOutputStream(jar)) {
+            byte[] chunk = new byte[8192];
+            for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
+        }
     }
 
     /** Must match "depends.minecraft" in the jars. */

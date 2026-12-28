@@ -25,6 +25,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.1"
+
+      - name: Build Ruby Replay into the APK
+        run: |
+          (cd ruby-replay-mod && gradle build)
+          mkdir -p app_pojavlauncher/src/main/assets/ruby
+          cp ruby-replay-mod/build/libs/ruby-replay-0.1.0.jar app_pojavlauncher/src/main/assets/ruby/ruby-replay.jar
+
       - name: Get JRE 8
         uses: dawidd6/action-download-artifact@v9
         with:

@@ -1,0 +1,137 @@
+package dev.ruby.replay;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.*;
+import java.nio.file.*;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * File: gzip of "RUBYREPLAY", int version, then records of
+ * int milliseconds, byte type, int length, data.
+ */
+public final class Recorder {
+    private static final Logger LOG = LoggerFactory.getLogger("RubyReplay");
+    private static final int PACKET = 0, PLAYER = 1, INVENTORY = 2, SCREEN = 3;
+
+    private static DataOutputStream out;
+    private static Channel channel;
+    private static long began;
+    private static byte[] inventory, screen;
+    private static boolean announced;
+
+    public static synchronized void start(Channel connection) {
+        close();
+        try {
+            Path folder = Minecraft.getInstance().gameDirectory.toPath().resolve("replays");
+            Files.createDirectories(folder);
+            String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS"));
+            out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(folder.resolve(name + ".rubyreplay")))));
+            out.writeUTF("RUBYREPLAY");
+            out.writeInt(1);
+        } catch (IOException e) {
+            LOG.error("Could not start recording", e);
+            close();
+            return;
+        }
+        channel = connection;
+        began = System.currentTimeMillis();
+        inventory = screen = null;
+        announced = false;
+        // Raw packets, after decompression and before decoding
+        connection.pipeline().addAfter("splitter", "ruby_tap", new ChannelInboundHandlerAdapter() {
+            @Override
+            public void channelRead(ChannelHandlerContext context, Object message) throws Exception {
+                if (message instanceof ByteBuf data) write(context.channel(), PACKET, ByteBufUtil.getBytes(data));
+                super.channelRead(context, message);
+            }
+        });
+    }
+
+    public static synchronized void stop(Channel connection) {
+        if (connection == channel) close();
+    }
+
+    private static synchronized void write(Channel from, int type, byte[] data) {
+        if (out == null || from != channel) return;
+        try {
+            out.writeInt((int) (System.currentTimeMillis() - began));
+            out.writeByte(type);
+            out.writeInt(data.length);
+            out.write(data);
+        } catch (IOException e) {
+            LOG.error("Recording stopped", e);
+            close();
+        }
+    }
+
+    private static void close() {
+        if (out != null) {
+            try {
+                out.close();
+            } catch (IOException e) {
+                LOG.error("Could not finish the recording", e);
+            }
+        }
+        out = null;
+        channel = null;
+    }
+
+    /** What the server does not send back: own movement, hotbar, inventory and open screens. */
+    public static synchronized void tick(Minecraft game) {
+        LocalPlayer player = game.player;
+        if (out == null || player == null || game.level == null) return;
+        if (!announced) {
+            announced = true;
+            player.displayClientMessage(Component.literal("§c● REC §fRuby Replay"), false);
+        }
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeDouble(player.getX());
+            data.writeDouble(player.getY());
+            data.writeDouble(player.getZ());
+            data.writeFloat(player.getYRot());
+            data.writeFloat(player.getXRot());
+            data.writeByte(player.getInventory().getSelectedSlot());
+            write(channel, PLAYER, bytes.toByteArray());
+
+            RegistryFriendlyByteBuf items = new RegistryFriendlyByteBuf(Unpooled.buffer(), game.level.registryAccess());
+            int size = player.getInventory().getContainerSize();
+            items.writeVarInt(size);
+            for (int i = 0; i < size; i++) ItemStack.OPTIONAL_STREAM_CODEC.encode(items, player.getInventory().getItem(i));
+            byte[] now = ByteBufUtil.getBytes(items);
+            if (!Arrays.equals(now, inventory)) write(channel, INVENTORY, inventory = now);
+
+            items.clear();
+            items.writeBoolean(game.screen != null);
+            if (game.screen != null) {
+                items.writeUtf(game.screen.getTitle().getString());
+                items.writeVarInt(player.containerMenu.slots.size());
+                for (Slot slot : player.containerMenu.slots) ItemStack.OPTIONAL_STREAM_CODEC.encode(items, slot.getItem());
+                ItemStack.OPTIONAL_STREAM_CODEC.encode(items, player.containerMenu.getCarried());
+            }
+            now = ByteBufUtil.getBytes(items);
+            items.release();
+            if (!Arrays.equals(now, screen)) write(channel, SCREEN, screen = now);
+        } catch (Exception e) {
+            LOG.error("Could not record this tick", e);
+        }
+    }
+}

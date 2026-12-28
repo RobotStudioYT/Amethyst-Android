@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "rubyreplay",
+  "version": "0.1.0",
+  "name": "Ruby Replay",
+  "description": "Recorder (stage 1). Multiplayer only. Fabric 1.21.11 only.",
+  "environment": "client",
+  "mixins": ["rubyreplay.mixins.json"],
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "1.21.11" }
+}
