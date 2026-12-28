@@ -1,0 +1,260 @@
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java
+index d347ce8..d36708f 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/fragments/MainMenuFragment.java
+@@ -58,6 +58,7 @@ public class MainMenuFragment extends Fragment {
+     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+         LinearLayout rail = (LinearLayout) view.findViewById(R.id.ruby_rail);
+         mBanner = (FrameLayout) view.findViewById(R.id.ruby_banner);
++        net.kdt.pojavlaunch.ruby.Fx.glow(item(rail, "Extra", v -> Tools.swapFragment(requireActivity(), net.kdt.pojavlaunch.ruby.ExtraPage.class, "ExtraPage", null)));
+         item(rail, "Library", v -> Tools.swapFragment(requireActivity(), ProfileTypeSelectFragment.class, ProfileTypeSelectFragment.TAG, null));
+         item(rail, "Versions", v -> mVersionSpinner.openProfileEditor(requireActivity()));
+         item(rail, "Folders", v -> folders());
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/ExtraPage.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/ExtraPage.java
+new file mode 100644
+index 0000000..92cd3d0
+--- /dev/null
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/ExtraPage.java
+@@ -0,0 +1,118 @@
++package net.kdt.pojavlaunch.ruby;
++
++import android.app.AlertDialog;
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.graphics.BitmapFactory;
++import android.text.InputType;
++import android.widget.*;
++
++import net.kdt.pojavlaunch.value.MinecraftAccount;
++
++import org.json.*;
++
++import java.util.*;
++
++/** Discord link, tiers, capes and recording. */
++public class ExtraPage extends Page {
++    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("ruby_extra", 0); }
++
++    /** The linked player, else the one with this Minecraft name, else null. */
++    static JSONObject player(Context c, String name) throws Exception {
++        String id = prefs(c).getString("discordId", "");
++        JSONArray all = new JSONArray(Net.text(Site.URL + "/api/players"));
++        for (int i = 0; i < all.length(); i++) {
++            JSONObject p = all.getJSONObject(i);
++            if (id.isEmpty() ? p.optString("username").equalsIgnoreCase(name) : p.optString("discordId").equals(id)) return p;
++        }
++        return null;
++    }
++
++    @Override protected String title() { return "Extra"; }
++
++    @Override protected void build(Context c) {
++        MinecraftAccount account = account(c);
++        section(c, "Recording");
++        toggle(c, "replay", "Record replays with Flashback (may not work on phones)", false);
++        if (account == null) { status("Sign in to use Discord, tiers and capes"); return; }
++
++        section(c, "Discord and tiers");
++        EditText id = new EditText(c);
++        id.setHint("Discord user ID");
++        id.setInputType(InputType.TYPE_CLASS_NUMBER);
++        id.setTextColor(Ui.TEXT);
++        id.setHintTextColor(Ui.MUTED);
++        id.setText(prefs(c).getString("discordId", ""));
++        Ui.add(content, id);
++        TextView tier = Ui.text(c, "", 13, Ui.MUTED);
++        Button kit = Ui.button(c, "Choose kit", false, v -> {});
++        Runnable load = () -> {
++            tier.setText("Loading...");
++            Ui.run(() -> player(c, account.username), (JSONObject p, String error) -> {
++                if (p == null) { tier.setText(error != null ? error : "Not registered in Ruby Tiers"); return; }
++                JSONObject tiers = p.optJSONObject("tiers");
++                List<String> ranked = new ArrayList<>();
++                if (tiers != null) for (Iterator<String> it = tiers.keys(); it.hasNext(); ) {
++                    String k = it.next();
++                    if (!k.equals("overall") && !tiers.optString(k).equals("Unranked")) ranked.add(k);
++                }
++                String chosen = prefs(c).getString("kit", "sword");
++                tier.setText(p.optString("username") + " - " + chosen + ": " + (tiers == null ? "Unranked" : tiers.optString(chosen, "Unranked")));
++                kit.setOnClickListener(v -> {
++                    String[] names = new String[ranked.size()];
++                    for (int i = 0; i < names.length; i++) names[i] = ranked.get(i) + "  " + tiers.optString(ranked.get(i));
++                    new AlertDialog.Builder(c).setTitle("Kit").setItems(names, (d, i) -> {
++                        prefs(c).edit().putString("kit", ranked.get(i)).apply();
++                        tier.setText(p.optString("username") + " - " + names[i]);
++                    }).show();
++                });
++            });
++        };
++        Ui.add(content, Ui.button(c, "Link Discord", true, v -> {
++            prefs(c).edit().putString("discordId", id.getText().toString().trim()).apply();
++            load.run();
++        }));
++        Ui.add(content, tier);
++        Ui.add(content, kit);
++        toggle(c, "showMine", "Show my tier", true);
++        toggle(c, "showOthers", "Show other players' tiers", true);
++        load.run();
++
++        section(c, "Capes");
++        Ui.add(content, Ui.button(c, "Remove cape", false, v -> equip(account, null)));
++        Ui.run(() -> new JSONObject(Net.text(Site.URL + "/api/cosmetics")).getJSONArray("capes"), (JSONArray capes, String error) -> {
++            if (capes == null) { status(error); return; }
++            for (int i = 0; i < capes.length(); i++) cape(c, account, capes.optString(i));
++        });
++    }
++
++    private void cape(Context c, MinecraftAccount account, String name) {
++        LinearLayout row = Ui.row(c);
++        ImageView picture = new ImageView(c);
++        Ui.add(row, picture, Ui.dp(c, 60), Ui.dp(c, 90), 0);
++        Ui.add(row, Ui.button(c, "Wear " + name, false, v -> equip(account, name)));
++        Ui.add(content, row);
++        Ui.run(() -> Net.bytes(Site.URL + "/cosmetics/preview/" + name + ".png"), (byte[] png, String error) -> {
++            if (png != null) picture.setImageBitmap(BitmapFactory.decodeByteArray(png, 0, png.length));
++        });
++    }
++
++    private void equip(MinecraftAccount account, String name) {
++        status("Saving...");
++        Ui.run(() -> {
++            Site.prove(account, "/api/cosmetics/equip", new JSONObject().put("cape", name == null ? JSONObject.NULL : name));
++            return true;
++        }, (Boolean ok, String error) -> status(ok != null ? "Saved" : error));
++    }
++
++    private void section(Context c, String name) { Ui.add(content, Ui.text(c, name, 17, Ui.ACCENT)); }
++
++    private void toggle(Context c, String key, String label, boolean initial) {
++        Switch s = new Switch(c);
++        s.setText(label);
++        s.setTextColor(Ui.TEXT);
++        s.setChecked(prefs(c).getBoolean(key, initial));
++        s.setOnCheckedChangeListener((v, on) -> prefs(c).edit().putBoolean(key, on).apply());
++        Ui.add(content, s);
++    }
++}
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/Fx.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/Fx.java
+index 64a17c9..550f8d1 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/Fx.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/Fx.java
+@@ -14,6 +14,7 @@ import androidx.core.graphics.PathParser;
+ public final class Fx {
+     private static String path(String label) {
+         switch (label) {
++            case "Extra": return "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z";
+             case "Library": return "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z";
+             case "Versions": return "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10";
+             case "Discover": return "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5";
+@@ -81,6 +82,40 @@ public final class Fx {
+         if (view.isAttachedToWindow()) loop.start();
+     }
+ 
++    /** The desktop's blue and white light circling the Extra button. */
++    public static void glow(View view) {
++        if (Build.VERSION.SDK_INT < 23) return;
++        float d = view.getResources().getDisplayMetrics().density;
++        final float[] angle = {0};
++        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        paint.setStyle(Paint.Style.STROKE);
++        paint.setStrokeWidth(2.5f * d);
++        Matrix turn = new Matrix();
++        Drawable ring = new Simple() {
++            @Override public void draw(Canvas canvas) {
++                RectF r = new RectF(getBounds());
++                r.inset(2 * d, 2 * d);
++                SweepGradient light = new SweepGradient(r.centerX(), r.centerY(),
++                        new int[]{0xFF1D4ED8, 0xFF3B82F6, Color.WHITE, 0xFF3B82F6, 0xFF1D4ED8, 0xFF3B82F6, Color.WHITE, 0xFF3B82F6, 0xFF1D4ED8}, null);
++                turn.setRotate(angle[0], r.centerX(), r.centerY());
++                light.setLocalMatrix(turn);
++                paint.setShader(light);
++                canvas.drawRoundRect(r, 11 * d, 11 * d, paint);
++            }
++        };
++        view.setForeground(ring);
++        ValueAnimator spin = ValueAnimator.ofFloat(0, 360);
++        spin.setDuration(2400);
++        spin.setRepeatCount(ValueAnimator.INFINITE);
++        spin.setInterpolator(new LinearInterpolator());
++        spin.addUpdateListener(a -> { angle[0] = (float) a.getAnimatedValue(); ring.invalidateSelf(); });
++        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
++            @Override public void onViewAttachedToWindow(View v) { spin.start(); }
++            @Override public void onViewDetachedFromWindow(View v) { spin.cancel(); }
++        });
++        if (view.isAttachedToWindow()) spin.start();
++    }
++
+     private abstract static class Simple extends Drawable {
+         @Override public void setAlpha(int alpha) {}
+         @Override public void setColorFilter(ColorFilter filter) {}
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/RubyGame.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/RubyGame.java
+index 3faa07a..e205e29 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/RubyGame.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/ruby/RubyGame.java
+@@ -1,6 +1,7 @@
+ package net.kdt.pojavlaunch.ruby;
+ 
+ import android.content.Context;
++import android.content.SharedPreferences;
+ import android.util.Log;
+ 
+ import net.kdt.pojavlaunch.value.MinecraftAccount;
+@@ -62,11 +63,25 @@ public final class RubyGame {
+             try (InputStream in = context.getAssets().open("ruby/rubytiers-" + (legacy ? "legacy" : "modern") + ".jar")) {
+                 Net.write(tierMod, Net.read(in));
+             }
+-            JSONObject config = new JSONObject().put("site", Site.URL).put("showMine", true).put("showOthers", true)
+-                    .put("me", account.username).put("kit", "sword").put("tier", "");
++            SharedPreferences extra = ExtraPage.prefs(context);
++            String kit = extra.getString("kit", "sword"), tier = "";
++            try {
++                JSONObject p = ExtraPage.player(context, account.username);
++                if (p != null && p.optString("username").equalsIgnoreCase(account.username)) tier = p.getJSONObject("tiers").optString(kit);
++            } catch (Exception e) {
++                Log.w("Ruby", "Tier is not available", e);
++            }
++            JSONObject config = new JSONObject().put("site", Site.URL).put("showMine", extra.getBoolean("showMine", true)).put("showOthers", extra.getBoolean("showOthers", true))
++                    .put("me", account.username).put("kit", kit).put("tier", tier);
+             Net.write(new File(gameDir, "config/rubytiers.json"), config.toString().getBytes("UTF-8"));
+         }
+ 
++        try {
++            replay(mods, version, ExtraPage.prefs(context).getBoolean("replay", false));
++        } catch (Exception e) {
++            Log.w("Ruby", "Recording is not available", e);
++        }
++
+         // Not awaited: a slow site must not delay the game
+         new Thread(() -> {
+             try {
+@@ -97,6 +112,30 @@ public final class RubyGame {
+         Net.write(new File(gameDir, "CustomSkinLoader/ExtraList/RubyLauncher.json"), source.toString().getBytes("UTF-8"));
+     }
+ 
++    private static void replay(File mods, String version, boolean on) throws Exception {
++        boolean api = false, flashback = false;
++        File[] present = mods.listFiles();
++        if (present != null) for (File f : present) {
++            String name = f.getName().toLowerCase(Locale.ROOT);
++            if (name.startsWith("fabric-api") && name.endsWith(".jar")) api = true;
++            if (!name.startsWith("flashback")) continue;
++            String from = on ? ".jar.disabled" : ".jar", to = on ? ".jar" : ".jar.disabled";
++            if (name.endsWith(from)) f.renameTo(new File(mods, f.getName().substring(0, f.getName().length() - from.length()) + to));
++            flashback = true;
++        }
++        if (!on) return;
++        if (!api) modrinth(mods, "fabric-api", version);
++        if (!flashback) modrinth(mods, "flashback", version);
++    }
++
++    private static void modrinth(File mods, String project, String version) throws Exception {
++        String url = "https://api.modrinth.com/v2/project/" + project + "/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22" + version + "%22%5D";
++        JSONArray list = new JSONArray(Net.text(url));
++        if (list.length() == 0) return;
++        JSONObject file = list.getJSONObject(0).getJSONArray("files").getJSONObject(0);
++        Net.download(file.getString("url"), file.getJSONObject("hashes").optString("sha1"), new File(mods, new File(file.getString("filename")).getName()));
++    }
++
+     /** Must match "depends.minecraft" in the jars. */
+     private static boolean supportsTiers(String version) {
+         String[] n = version.split("\\.");

@@ -58,6 +58,11 @@ public class MainMenuFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         LinearLayout rail = (LinearLayout) view.findViewById(R.id.ruby_rail);
         mBanner = (FrameLayout) view.findViewById(R.id.ruby_banner);
+        net.kdt.pojavlaunch.ruby.Fx.glow(item(rail, "Extra", v -> Tools.swapFragment(requireActivity(), net.kdt.pojavlaunch.ruby.ExtraPage.class, "ExtraPage", null)));
+        item(rail, "Library", v -> Tools.swapFragment(requireActivity(), ProfileTypeSelectFragment.class, ProfileTypeSelectFragment.TAG, null));
+        item(rail, "Versions", v -> mVersionSpinner.openProfileEditor(requireActivity()));
+        item(rail, "Folders", v -> folders());
+        item(rail, "Settings", v -> Tools.swapFragment(requireActivity(), net.kdt.pojavlaunch.prefs.screens.LauncherPreferenceFragment.class, "SETTINGS_FRAGMENT", null));
         page(rail, "Skins", SkinsPage.class);
         page(rail, "Discover", ModsPage.class);
         page(rail, "Screenshots", ShotsPage.class);
@@ -100,6 +105,17 @@ public class MainMenuFragment extends Fragment {
         });
 
         Ui.style(mPlayButton, true);
+        net.kdt.pojavlaunch.ruby.Fx.shine(mPlayButton);
+    }
+
+    private void folders() {
+        String[] names = {"Mods", "Resource packs", "Shader packs", "Screenshots", "Worlds", "Logs"};
+        String[] dirs = {"mods", "resourcepacks", "shaderpacks", "screenshots", "saves", "logs"};
+        new AlertDialog.Builder(requireContext()).setTitle("Folders").setItems(names, (dialog, i) -> {
+            java.io.File folder = new java.io.File(getCurrentProfileDirectory(), dirs[i]);
+            folder.mkdirs();
+            openPath(requireContext(), folder, false);
+        }).show();
     }
 
     private Button item(LinearLayout rail, String label, View.OnClickListener click) {
@@ -107,6 +123,7 @@ public class MainMenuFragment extends Fragment {
         button.setText(label);
         button.setTextSize(12);
         Ui.style(button, false);
+        net.kdt.pojavlaunch.ruby.Fx.icon(button, label);
         button.setOnClickListener(click);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         params.rightMargin = 8;

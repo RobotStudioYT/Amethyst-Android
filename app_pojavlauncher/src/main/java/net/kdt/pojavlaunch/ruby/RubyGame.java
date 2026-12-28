@@ -1,6 +1,7 @@
 package net.kdt.pojavlaunch.ruby;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Log;
 
 import net.kdt.pojavlaunch.value.MinecraftAccount;
@@ -62,9 +63,23 @@ public final class RubyGame {
             try (InputStream in = context.getAssets().open("ruby/rubytiers-" + (legacy ? "legacy" : "modern") + ".jar")) {
                 Net.write(tierMod, Net.read(in));
             }
-            JSONObject config = new JSONObject().put("site", Site.URL).put("showMine", true).put("showOthers", true)
-                    .put("me", account.username).put("kit", "sword").put("tier", "");
+            SharedPreferences extra = ExtraPage.prefs(context);
+            String kit = extra.getString("kit", "sword"), tier = "";
+            try {
+                JSONObject p = ExtraPage.player(context, account.username);
+                if (p != null && p.optString("username").equalsIgnoreCase(account.username)) tier = p.getJSONObject("tiers").optString(kit);
+            } catch (Exception e) {
+                Log.w("Ruby", "Tier is not available", e);
+            }
+            JSONObject config = new JSONObject().put("site", Site.URL).put("showMine", extra.getBoolean("showMine", true)).put("showOthers", extra.getBoolean("showOthers", true))
+                    .put("me", account.username).put("kit", kit).put("tier", tier);
             Net.write(new File(gameDir, "config/rubytiers.json"), config.toString().getBytes("UTF-8"));
+        }
+
+        try {
+            replay(mods, version, ExtraPage.prefs(context).getBoolean("replay", false));
+        } catch (Exception e) {
+            Log.w("Ruby", "Recording is not available", e);
         }
 
         // Not awaited: a slow site must not delay the game
@@ -95,6 +110,30 @@ public final class RubyGame {
         JSONObject source = new JSONObject().put("name", "RubyLauncher").put("type", "Legacy").put("checkPNG", false)
                 .put("cape", texture).put("elytra", texture);
         Net.write(new File(gameDir, "CustomSkinLoader/ExtraList/RubyLauncher.json"), source.toString().getBytes("UTF-8"));
+    }
+
+    private static void replay(File mods, String version, boolean on) throws Exception {
+        boolean api = false, flashback = false;
+        File[] present = mods.listFiles();
+        if (present != null) for (File f : present) {
+            String name = f.getName().toLowerCase(Locale.ROOT);
+            if (name.startsWith("fabric-api") && name.endsWith(".jar")) api = true;
+            if (!name.startsWith("flashback")) continue;
+            String from = on ? ".jar.disabled" : ".jar", to = on ? ".jar" : ".jar.disabled";
+            if (name.endsWith(from)) f.renameTo(new File(mods, f.getName().substring(0, f.getName().length() - from.length()) + to));
+            flashback = true;
+        }
+        if (!on) return;
+        if (!api) modrinth(mods, "fabric-api", version);
+        if (!flashback) modrinth(mods, "flashback", version);
+    }
+
+    private static void modrinth(File mods, String project, String version) throws Exception {
+        String url = "https://api.modrinth.com/v2/project/" + project + "/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22" + version + "%22%5D";
+        JSONArray list = new JSONArray(Net.text(url));
+        if (list.length() == 0) return;
+        JSONObject file = list.getJSONObject(0).getJSONArray("files").getJSONObject(0);
+        Net.download(file.getString("url"), file.getJSONObject("hashes").optString("sha1"), new File(mods, new File(file.getString("filename")).getName()));
     }
 
     /** Must match "depends.minecraft" in the jars. */
