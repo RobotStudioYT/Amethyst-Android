@@ -32,6 +32,7 @@ public final class Recorder {
 
     private static DataOutputStream out;
     private static Channel channel;
+    private static Path file;
     private static long began;
     private static byte[] inventory, screen;
     private static boolean announced;
@@ -42,7 +43,8 @@ public final class Recorder {
             Path folder = Minecraft.getInstance().gameDirectory.toPath().resolve("replays");
             Files.createDirectories(folder);
             String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS"));
-            out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(folder.resolve(name + ".rubyreplay")))));
+            file = folder.resolve(name + ".rubyreplay");
+            out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file))));
             out.writeUTF("RUBYREPLAY");
             out.writeInt(1);
         } catch (IOException e) {
@@ -85,6 +87,8 @@ public final class Recorder {
         if (out != null) {
             try {
                 out.close();
+                // Server list pings connect too: keep only files where the player got into the world
+                if (!announced) Files.deleteIfExists(file);
             } catch (IOException e) {
                 LOG.error("Could not finish the recording", e);
             }
