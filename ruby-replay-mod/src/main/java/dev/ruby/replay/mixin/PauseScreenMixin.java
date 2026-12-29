@@ -20,7 +20,10 @@ public abstract class PauseScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("TAIL"))
     private void rubyButton(CallbackInfo info) {
-        for (Button control : dev.ruby.replay.Player.controls()) addRenderableWidget(control);
+        if (dev.ruby.replay.Player.editorHidden()) {
+            addRenderableWidget(Button.builder(Component.literal("Show editor"), b -> dev.ruby.replay.Player.unhide())
+                    .bounds(4, 4, 100, 20).build());
+        }
         if (Recorder.available()) {
             addRenderableWidget(Button.builder(Component.literal("Ruby Replay"), button -> Recorder.toggle())
                     .bounds(4, 4, 150, 20).build());

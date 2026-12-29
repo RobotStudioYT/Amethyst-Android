@@ -268,6 +268,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
                     case 2: dialogSendCustomKey(); break;
                     case 3: openQuickSettings(); break;
                     case 4: openCustomControls(); break;
+                    case 5: net.kdt.pojavlaunch.ruby.VideoExport.toggle(MainActivity.this); break;
                 }
                 drawerLayout.closeDrawers();
             };
@@ -414,6 +415,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        net.kdt.pojavlaunch.ruby.VideoExport.result(this, requestCode, resultCode, data);
 
         if (requestCode == 1 && resultCode == Activity.RESULT_OK) {
             // Reload PREF_DEFAULTCTRL_PATH

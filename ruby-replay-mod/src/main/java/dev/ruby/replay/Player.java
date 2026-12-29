@@ -45,7 +45,7 @@ public final class Player {
     private static int camera;
     private static File source;
     private static Screen back;
-    private static boolean paused;
+    private static boolean paused, hidden;
     private static float speed = 1;
     private static int cutFrom = -1, restartAt = -1;
     private static final List<int[]> cuts = new ArrayList<>();
@@ -73,6 +73,7 @@ public final class Player {
         source = file;
         back = parent;
         paused = false;
+        hidden = false;
         entries = list;
         next = time = selected = ticks = 0;
         loggedIn = false;
@@ -145,6 +146,7 @@ public final class Player {
         LocalPlayer player = game.player;
         if (game.level == null || player == null || pose == null) return;
         ticks++;
+        if (game.screen == null && !hidden && ticks > 20) game.setScreen(new EditorScreen());
         // The viewer is the recorded player: first person, with the game's own HUD
         try {
             if (inventory != null) readInventory(game);
@@ -250,11 +252,39 @@ public final class Player {
             b.setMessage(Component.literal("Cuts: " + cuts.size()));
         });
         control(list, "Save edited copy", b -> b.setMessage(Component.literal(save() ? "Saved" : "Failed")));
+        control(list, "Hide editor", b -> {
+            hidden = true;
+            Minecraft.getInstance().setScreen(null);
+        });
         return list;
     }
 
+    static void showEditor() {
+        hidden = false;
+        Minecraft.getInstance().setScreen(null);
+    }
+
+    public static boolean editorHidden() {
+        return entries != null && hidden;
+    }
+
+    public static void unhide() {
+        showEditor();
+    }
+
+    /** Position in the recording; cut parts in red. */
+    static void timeline(net.minecraft.client.gui.GuiGraphics graphics, net.minecraft.client.gui.Font font, int width) {
+        if (entries == null || entries.isEmpty()) return;
+        int total = Math.max(1, entries.get(entries.size() - 1).time), left = width / 2 - 208, size = 416, y = 52;
+        graphics.fill(left, y, left + size, y + 6, 0xB0000000);
+        graphics.fill(left, y, left + (int) ((long) size * Math.min(time, total) / total), y + 6, 0xFFE0184A);
+        for (int[] c : cuts) graphics.fill(left + (int) ((long) size * c[0] / total), y, left + (int) ((long) size * c[1] / total), y + 6, 0xFF555555);
+        graphics.drawString(font, Math.min(time, total) / 1000 + "s / " + total / 1000 + "s", left, y + 9, 0xFFFFFFFF);
+    }
+
     private static void control(List<Button> list, String label, Button.OnPress press) {
-        list.add(Button.builder(Component.literal(label), press).bounds(4, 4 + list.size() * 22, 100, 20).build());
+        list.add(Button.builder(Component.literal(label), press).bounds(Minecraft.getInstance().getWindow().getGuiScaledWidth() / 2 - 208 + list.size() % 4 * 104,
+                4 + list.size() / 4 * 22, 100, 20).build());
     }
 
     /** Keeps all world data and marks the cut parts so playback skips them. */
