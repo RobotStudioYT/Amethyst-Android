@@ -323,7 +323,7 @@ public final class Player {
     }
 
     /** Keeps all world data and marks the cut parts so playback skips them. */
-    private static boolean save() {
+    static boolean save() {
         File copy = new File(source.getParentFile(), source.getName().replace(".rubyreplay", "") + "-cut" + System.currentTimeMillis() % 100000 + ".rubyreplay");
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(copy.toPath()))))) {
             out.writeUTF("RUBYREPLAY");
