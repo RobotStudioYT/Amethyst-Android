@@ -28,7 +28,7 @@ import java.util.zip.GZIPOutputStream;
  */
 public final class Recorder {
     private static final Logger LOG = LoggerFactory.getLogger("RubyReplay");
-    private static final int PACKET = 0, PLAYER = 1, INVENTORY = 2, SCREEN = 3, MARK = 4;
+    private static final int PACKET = 0, PLAYER = 1, INVENTORY = 2, SCREEN = 3, MARK = 4, CURSOR = 5;
 
     private static DataOutputStream out;
     private static Channel channel;
@@ -137,6 +137,12 @@ public final class Recorder {
             data.writeByte((player.swinging ? 1 : 0) | (player.isCrouching() ? 2 : 0));
             data.writeByte(game.options.getCameraType().ordinal());
             write(channel, PLAYER, bytes.toByteArray());
+            if (game.screen != null) {
+                bytes.reset();
+                data.writeFloat((float) (game.mouseHandler.xpos() / game.getWindow().getScreenWidth()));
+                data.writeFloat((float) (game.mouseHandler.ypos() / game.getWindow().getScreenHeight()));
+                write(channel, CURSOR, bytes.toByteArray());
+            }
 
             RegistryFriendlyByteBuf items = new RegistryFriendlyByteBuf(Unpooled.buffer(), game.level.registryAccess());
             int size = player.getInventory().getContainerSize();

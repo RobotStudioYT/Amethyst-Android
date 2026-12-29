@@ -12,7 +12,10 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Pose;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.util.Mth;
+import java.nio.ByteBuffer;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
@@ -47,7 +50,9 @@ public final class Player {
     private static Screen back;
     private static boolean paused, hidden;
     private static float speed = 1;
-    private static int cutFrom = -1, restartAt = -1;
+    private static int cutFrom = -1, restartAt = -1, wait, sample;
+    private static List<Entry> samples = new ArrayList<>();
+    private static float[] cursor;
     private static final List<int[]> cuts = new ArrayList<>();
 
     static void start(Minecraft game, File file, Screen parent) {
@@ -75,6 +80,9 @@ public final class Player {
         paused = false;
         hidden = false;
         entries = list;
+        samples = list.stream().filter(e -> e.type == 1).toList();
+        sample = 0;
+        cursor = null;
         next = time = selected = ticks = 0;
         loggedIn = false;
         pose = last = null;
@@ -98,7 +106,7 @@ public final class Player {
     }
 
     public static void tick(Minecraft game) {
-        if (restartAt >= 0 && entries == null) {
+        if (restartAt >= 0 && entries == null && --wait <= 0) {
             start(game, source, back);
             time = restartAt;
             restartAt = -1;
@@ -136,6 +144,9 @@ public final class Player {
                 }
             } else if (e.type == 2) {
                 inventory = e.data;
+            } else if (e.type == 5) {
+                ByteBuffer b = ByteBuffer.wrap(e.data);
+                cursor = new float[]{b.getFloat(), b.getFloat()};
             } else if (e.type == 4) {
                 live = e.data[0] == 1;
             } else {
@@ -155,6 +166,8 @@ public final class Player {
             LoggerFactory.getLogger("RubyReplay").error("Could not show the recorded inventory", e);
             inventory = screen = null;
         }
+        pose = poseAt(time);
+        if (pose == null) return;
         double[] from = last == null ? pose : last;
         place(player, from);
         player.setOldPosAndRot();
@@ -163,7 +176,6 @@ public final class Player {
         player.calculateEntityAnimation(false);
         last = pose;
         player.getInventory().setSelectedSlot(selected);
-        player.setPose((flags & 2) != 0 ? Pose.CROUCHING : Pose.STANDING);
         game.options.setCameraType(CameraType.values()[camera]);
         boolean swinging = (flags & 1) != 0;
         if (swinging && !swung) player.swing(InteractionHand.MAIN_HAND);
@@ -222,45 +234,41 @@ public final class Player {
         channel = null;
     }
 
-    /** Editing buttons shown in the pause menu while watching. */
-    public static List<Button> controls() {
-        List<Button> list = new ArrayList<>();
-        if (entries == null) return list;
-        control(list, paused ? "Play" : "Pause", b -> {
-            paused = !paused;
-            b.setMessage(Component.literal(paused ? "Play" : "Pause"));
-        });
-        control(list, "Speed x" + speed, b -> {
-            speed = speed >= 4 ? 0.5f : speed * 2;
-            b.setMessage(Component.literal("Speed x" + speed));
-        });
-        control(list, "+10s", b -> time += 10000);
-        control(list, "-10s", b -> {
-            // The world cannot run backwards: load again and jump to the earlier moment
-            restartAt = Math.max(0, time - 10000);
-            stop();
-            Minecraft.getInstance().disconnectFromWorld(Component.literal("Rewinding"));
-        });
-        control(list, "Cut from here", b -> {
-            cutFrom = time;
-            b.setMessage(Component.literal("Cut starts " + time / 1000 + "s"));
-        });
-        control(list, "Cut to here", b -> {
-            if (cutFrom < 0 || time <= cutFrom) return;
-            cuts.add(new int[]{cutFrom, time});
-            cutFrom = -1;
-            b.setMessage(Component.literal("Cuts: " + cuts.size()));
-        });
-        control(list, "Save edited copy", b -> b.setMessage(Component.literal(save() ? "Saved" : "Failed")));
-        control(list, "Hide editor", b -> {
-            hidden = true;
-            Minecraft.getInstance().setScreen(null);
-        });
-        return list;
+    static int time() { return time; }
+    static int total() { return entries == null || entries.isEmpty() ? 1 : Math.max(1, entries.get(entries.size() - 1).time); }
+    static boolean paused() { return paused; }
+    static float speed() { return speed; }
+    static int cutFrom() { return cutFrom; }
+    static List<int[]> cuts() { return cuts; }
+    static void playPause() { paused = !paused; }
+    static void nextSpeed() { speed = speed >= 4 ? 0.5f : speed * 2; }
+    static void cutStart() { cutFrom = time; }
+
+    static void cutEnd() {
+        if (cutFrom < 0 || time <= cutFrom) return;
+        cuts.add(new int[]{cutFrom, time});
+        cutFrom = -1;
     }
 
-    static void showEditor() {
-        hidden = false;
+    /** Forward jumps in place; going back reloads the world, which cannot run backwards. */
+    static void seek(int target) {
+        target = Math.max(0, Math.min(target, total()));
+        if (target >= time) {
+            time = target;
+            return;
+        }
+        restartAt = target;
+        wait = 10;
+        exit();
+    }
+
+    static void exit() {
+        stop();
+        Minecraft.getInstance().disconnect(new TitleScreen(), false);
+    }
+
+    static void hide() {
+        hidden = true;
         Minecraft.getInstance().setScreen(null);
     }
 
@@ -269,22 +277,49 @@ public final class Player {
     }
 
     public static void unhide() {
-        showEditor();
+        hidden = false;
+        Minecraft.getInstance().setScreen(null);
     }
 
-    /** Position in the recording; cut parts in red. */
-    static void timeline(net.minecraft.client.gui.GuiGraphics graphics, net.minecraft.client.gui.Font font, int width) {
-        if (entries == null || entries.isEmpty()) return;
-        int total = Math.max(1, entries.get(entries.size() - 1).time), left = width / 2 - 208, size = 416, y = 52;
-        graphics.fill(left, y, left + size, y + 6, 0xB0000000);
-        graphics.fill(left, y, left + (int) ((long) size * Math.min(time, total) / total), y + 6, 0xFFE0184A);
-        for (int[] c : cuts) graphics.fill(left + (int) ((long) size * c[0] / total), y, left + (int) ((long) size * c[1] / total), y + 6, 0xFF555555);
-        graphics.drawString(font, Math.min(time, total) / 1000 + "s / " + total / 1000 + "s", left, y + 9, 0xFFFFFFFF);
+    public static boolean crouching() {
+        return entries != null && (flags & 2) != 0;
     }
 
-    private static void control(List<Button> list, String label, Button.OnPress press) {
-        list.add(Button.builder(Component.literal(label), press).bounds(Minecraft.getInstance().getWindow().getGuiScaledWidth() / 2 - 208 + list.size() % 4 * 104,
-                4 + list.size() / 4 * 22, 100, 20).build());
+    /** The recorded mouse pointer, and the item it carries, over an inventory or chest. */
+    public static void drawCursor(GuiGraphics graphics) {
+        Minecraft game = Minecraft.getInstance();
+        if (entries == null || cursor == null || game.player == null) return;
+        int x = (int) (cursor[0] * graphics.guiWidth()), y = (int) (cursor[1] * graphics.guiHeight());
+        ItemStack carried = game.player.containerMenu.getCarried();
+        if (!carried.isEmpty()) graphics.renderItem(carried, x - 8, y - 8);
+        for (int row = 0; row < 9; row++) {
+            graphics.fill(x, y + row, x + 2 + row * 2 / 3, y + row + 1, 0xFF000000);
+            graphics.fill(x + 1, y + row, x + 1 + row * 2 / 3, y + row + 1, 0xFFFFFFFF);
+        }
+    }
+
+    /** Position between the recorded samples, so movement does not stutter when ticks drift. */
+    private static double[] poseAt(int at) {
+        if (samples.isEmpty()) return null;
+        while (sample + 1 < samples.size() && samples.get(sample + 1).time <= at) sample++;
+        double[] a = read(samples.get(sample).data);
+        if (sample + 1 >= samples.size()) return a;
+        int from = samples.get(sample).time, to = samples.get(sample + 1).time;
+        if (to <= from || to - from > 250) return a;
+        double[] b = read(samples.get(sample + 1).data);
+        double part = Math.max(0, Math.min(1, (at - from) / (double) (to - from)));
+        if (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) + Math.abs(b[2] - a[2]) > 8) return a; // teleport
+        for (int i = 0; i < 5; i++) {
+            double step = b[i] - a[i];
+            if (i == 3) step = Mth.wrapDegrees(step);
+            a[i] += step * part;
+        }
+        return a;
+    }
+
+    private static double[] read(byte[] data) {
+        ByteBuffer b = ByteBuffer.wrap(data);
+        return new double[]{b.getDouble(), b.getDouble(), b.getDouble(), b.getFloat(), b.getFloat()};
     }
 
     /** Keeps all world data and marks the cut parts so playback skips them. */
