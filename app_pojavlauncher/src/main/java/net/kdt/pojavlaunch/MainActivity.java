@@ -103,6 +103,11 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private View mDrawerPullButton;
     private GyroControl mGyroControl = null;
     private ControlLayout mControlLayout;
+
+    /** Touch controls are hidden while a replay is being exported. */
+    public void rubyControls(boolean show) {
+        mControlLayout.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
     private HotbarView mHotbarView;
     private FrameLayout contentFrame;
 
@@ -138,7 +143,8 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             @Override public void run() {
                 if (isDestroyed()) return;
                 net.kdt.pojavlaunch.ruby.VideoExport.folder = new java.io.File(gameDirPath);
-                if (exportRequest.delete()) net.kdt.pojavlaunch.ruby.VideoExport.toggle(MainActivity.this);
+                if (exportRequest.delete()) net.kdt.pojavlaunch.ruby.VideoExport.toggle(MainActivity.this, true);
+                if (new java.io.File(gameDirPath, "ruby-export-ready").delete()) net.kdt.pojavlaunch.ruby.VideoExport.ready(MainActivity.this);
                 if (new java.io.File(gameDirPath, "ruby-export-done").delete()) net.kdt.pojavlaunch.ruby.VideoExport.finish(MainActivity.this);
                 exportWatch.postDelayed(this, 1000);
             }

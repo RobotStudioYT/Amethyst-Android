@@ -34,7 +34,7 @@
         <item>@string/control_customkey</item>
         <item>@string/quick_setting_title</item>
         <item>@string/mcl_option_customcontrol</item>
-        <item>Export video (MP4) start / stop</item>
+        <item>Record video + mic: start / stop</item>
     </string-array>
     
     <string-array name="renderer_values">

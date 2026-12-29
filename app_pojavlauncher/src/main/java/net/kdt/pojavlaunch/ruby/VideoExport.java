@@ -18,10 +18,12 @@ import java.util.*;
 public final class VideoExport {
     private static final int FILE = 7301, SCREEN = 7302;
     private static Intent options;
+    private static boolean replay;
     public static java.io.File folder;
 
     /** The replay reached its end: save the file and make a sound. */
     public static void finish(Activity a) {
+        ((net.kdt.pojavlaunch.MainActivity) a).rubyControls(true);
         if (!VideoService.running) return;
         a.stopService(new Intent(a, VideoService.class));
         android.media.Ringtone tone = android.media.RingtoneManager.getRingtone(a,
@@ -31,7 +33,13 @@ public final class VideoExport {
     }
 
     public static void toggle(Activity a) {
+        toggle(a, false);
+    }
+
+    public static void toggle(Activity a, boolean fromReplay) {
+        replay = fromReplay;
         if (VideoService.running) {
+            ((net.kdt.pojavlaunch.MainActivity) a).rubyControls(true);
             a.stopService(new Intent(a, VideoService.class));
             Toast.makeText(a, "Video saved", Toast.LENGTH_LONG).show();
             return;
@@ -84,15 +92,30 @@ public final class VideoExport {
             a.startActivityForResult(((MediaProjectionManager) a.getSystemService(Context.MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(), SCREEN);
         } else if (request == SCREEN) {
             options.putExtra("code", result).putExtra("data", data);
-            if (Build.VERSION.SDK_INT >= 26) a.startForegroundService(options);
-            else a.startService(options);
-            // Tell the replay to start from the beginning once capture is running
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    if (VideoService.running && folder != null) new java.io.File(folder, "ruby-export-started").createNewFile();
-                } catch (java.io.IOException ignored) {
-                }
-            }, 1500);
+            if (replay) {
+                // Rewind first; capture starts once the replay is on screen again
+                signal("ruby-export-started");
+            } else start(a);
         }
     }
+
+    private static void start(Activity a) {
+        if (Build.VERSION.SDK_INT >= 26) a.startForegroundService(options);
+        else a.startService(options);
+    }
+
+    private static void signal(String name) {
+        try {
+            if (folder != null) new java.io.File(folder, name).createNewFile();
+        } catch (java.io.IOException ignored) {
+        }
+    }
+
+    /** The replay is loaded and paused: hide the touch controls, capture, then let it play. */
+    public static void ready(net.kdt.pojavlaunch.MainActivity a) {
+        a.rubyControls(false);
+        start(a);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> signal("ruby-export-go"), 1500);
+    }
+
 }

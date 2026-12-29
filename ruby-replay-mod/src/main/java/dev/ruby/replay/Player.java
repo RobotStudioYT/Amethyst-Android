@@ -50,7 +50,7 @@ public final class Player {
     private static int camera;
     private static File source;
     private static Screen back;
-    private static boolean paused, hidden, exporting;
+    private static boolean paused, hidden, exporting, waitingForApp, announced;
     private static float speed = 1;
     private static int cutFrom = -1, restartAt = -1, wait, sample;
     private static List<Entry> samples = new ArrayList<>();
@@ -117,6 +117,8 @@ public final class Player {
         // The app is now capturing the screen: play once from the beginning
         if (new File(game.gameDirectory, "ruby-export-started").delete()) {
             exporting = true;
+            waitingForApp = true;
+            announced = false;
             restartAt = 0;
             wait = 10;
             exit();
@@ -128,7 +130,7 @@ public final class Player {
             stop();
             return;
         }
-        if (!paused) time = game.level == null ? time + 50 : Math.max(time, Math.min(time + (int) (50 * speed), total()));
+        if (!paused && !waitingForApp) time = game.level == null ? time + 50 : Math.max(time, Math.min(time + (int) (50 * speed), total()));
         for (int[] cut : cuts) if (game.level != null && time >= cut[0] && time < cut[1]) time = cut[1];
         // Before the world exists, packets go in as fast as the client accepts them
         int before = next;
@@ -194,7 +196,14 @@ public final class Player {
         boolean swinging = (flags & 1) != 0;
         if (swinging && !swung) player.swing(InteractionHand.MAIN_HAND);
         swung = swinging;
-        if (exporting && ticks > 40 && next >= entries.size() && time >= total()) {
+        if (waitingForApp) {
+            try {
+                if (!announced && ticks > 40) announced = new File(game.gameDirectory, "ruby-export-ready").createNewFile();
+                if (new File(game.gameDirectory, "ruby-export-go").delete()) waitingForApp = false;
+            } catch (IOException ignored) {
+            }
+        }
+        if (exporting && !waitingForApp && ticks > 40 && next >= entries.size() && time >= total()) {
             exporting = false;
             try {
                 new File(game.gameDirectory, "ruby-export-done").createNewFile();
@@ -330,6 +339,7 @@ public final class Player {
     }
 
     static void exit() {
+        if (restartAt < 0) exporting = waitingForApp = false;
         stop();
         Minecraft.getInstance().disconnect(new TitleScreen(), false);
     }
