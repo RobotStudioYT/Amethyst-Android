@@ -20,9 +20,14 @@ public abstract class PauseScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("TAIL"))
     private void rubyButton(CallbackInfo info) {
+        for (Button control : dev.ruby.replay.Player.controls()) addRenderableWidget(control);
         if (Recorder.available()) {
             addRenderableWidget(Button.builder(Component.literal("Ruby Replay"), button -> Recorder.toggle())
                     .bounds(4, 4, 150, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Stop and save"), button -> {
+                Recorder.finish();
+                minecraft.setScreen(null);
+            }).bounds(4, 28, 150, 20).build());
         }
     }
 

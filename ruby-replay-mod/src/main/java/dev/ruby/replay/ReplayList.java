@@ -27,7 +27,13 @@ public class ReplayList extends Screen {
         for (int i = page * rows; i < Math.min(files.length, (page + 1) * rows); i++) {
             File file = files[i];
             String label = file.getName().replace(".rubyreplay", "") + "  (" + file.length() / 1024 + " KB)";
-            add(label, width / 2 - 120, 24 + (i - page * rows) * 24, 240, () -> Player.start(minecraft, file, this));
+            int y = 24 + (i - page * rows) * 24;
+            add(label, width / 2 - 130, y, 204, () -> Player.start(minecraft, file, this));
+            addRenderableWidget(Button.builder(Component.literal("Delete"), b -> {
+                // Two taps, so one slip does not lose a recording
+                if (!b.getMessage().getString().equals("Sure?")) b.setMessage(Component.literal("Sure?"));
+                else if (file.delete()) rebuildWidgets();
+            }).bounds(width / 2 + 78, y, 52, 20).build());
         }
         add("Back", width / 2 - 120, height - 28, 116, () -> minecraft.setScreen(parent));
         add("Next page", width / 2 + 4, height - 28, 116, () -> {

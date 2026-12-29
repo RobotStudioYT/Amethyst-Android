@@ -114,6 +114,13 @@ public final class Recorder {
         write(channel, MARK, new byte[]{(byte) (live ? 1 : 0)});
     }
 
+    /** Ends the recording and writes the file, without leaving the server. */
+    public static synchronized void finish() {
+        close();
+        Minecraft game = Minecraft.getInstance();
+        if (game.player != null) game.player.displayClientMessage(Component.literal("Ruby Replay: saved"), false);
+    }
+
     /** What the server does not send back: own movement, hotbar, inventory and open screens. */
     public static synchronized void tick(Minecraft game) {
         LocalPlayer player = game.player;

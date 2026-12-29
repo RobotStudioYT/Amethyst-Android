@@ -6,6 +6,7 @@ import io.netty.channel.ChannelInitializer;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -27,6 +28,7 @@ import java.io.*;
 import java.nio.file.Files;
 import java.util.*;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 /** Plays a recording through an in-memory connection, seen through the recorded player’s eyes. */
 public final class Player {
@@ -41,6 +43,12 @@ public final class Player {
     private static int flags;
     private static boolean swung, live;
     private static int camera;
+    private static File source;
+    private static Screen back;
+    private static boolean paused;
+    private static float speed = 1;
+    private static int cutFrom = -1, restartAt = -1;
+    private static final List<int[]> cuts = new ArrayList<>();
 
     static void start(Minecraft game, File file, Screen parent) {
         List<Entry> list = new ArrayList<>();
@@ -58,6 +66,13 @@ public final class Player {
             LoggerFactory.getLogger("RubyReplay").error("Could not read " + file, e);
             return;
         }
+        if (!file.equals(source)) {
+            cuts.clear();
+            cutFrom = -1;
+        }
+        source = file;
+        back = parent;
+        paused = false;
         entries = list;
         next = time = selected = ticks = 0;
         loggedIn = false;
@@ -82,6 +97,11 @@ public final class Player {
     }
 
     public static void tick(Minecraft game) {
+        if (restartAt >= 0 && entries == null) {
+            start(game, source, back);
+            time = restartAt;
+            restartAt = -1;
+        }
         if (entries == null) return;
         channel.runPendingTasks();
         channel.outboundMessages().clear(); // nobody is listening
@@ -89,7 +109,7 @@ public final class Player {
             stop();
             return;
         }
-        time += 50;
+        if (!paused) time += (int) (50 * speed);
         // Before the world exists, packets go in as fast as the client accepts them
         for (int fed = 0; next < entries.size() && fed < 2000; fed++) {
             Entry e = entries.get(next);
@@ -176,7 +196,7 @@ public final class Player {
         String title = shown ? in.readUtf() : "";
         boolean own = shown && title.equals(Component.translatable("container.crafting").getString())
                 && player.containerMenu == player.inventoryMenu;
-        if (own && !(game.screen instanceof InventoryScreen)) game.setScreen(new InventoryScreen(player));
+        if (own && !(game.screen instanceof InventoryScreen) && !(game.screen instanceof net.minecraft.client.gui.screens.PauseScreen)) game.setScreen(new InventoryScreen(player));
         boolean container = own || (shown && player.containerMenu != player.inventoryMenu);
         if (!container) {
             if (game.screen instanceof AbstractContainerScreen<?>) {
@@ -198,5 +218,71 @@ public final class Player {
         Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
         channel.close();
         channel = null;
+    }
+
+    /** Editing buttons shown in the pause menu while watching. */
+    public static List<Button> controls() {
+        List<Button> list = new ArrayList<>();
+        if (entries == null) return list;
+        control(list, paused ? "Play" : "Pause", b -> {
+            paused = !paused;
+            b.setMessage(Component.literal(paused ? "Play" : "Pause"));
+        });
+        control(list, "Speed x" + speed, b -> {
+            speed = speed >= 4 ? 0.5f : speed * 2;
+            b.setMessage(Component.literal("Speed x" + speed));
+        });
+        control(list, "+10s", b -> time += 10000);
+        control(list, "-10s", b -> {
+            // The world cannot run backwards: load again and jump to the earlier moment
+            restartAt = Math.max(0, time - 10000);
+            stop();
+            Minecraft.getInstance().disconnectFromWorld(Component.literal("Rewinding"));
+        });
+        control(list, "Cut from here", b -> {
+            cutFrom = time;
+            b.setMessage(Component.literal("Cut starts " + time / 1000 + "s"));
+        });
+        control(list, "Cut to here", b -> {
+            if (cutFrom < 0 || time <= cutFrom) return;
+            cuts.add(new int[]{cutFrom, time});
+            cutFrom = -1;
+            b.setMessage(Component.literal("Cuts: " + cuts.size()));
+        });
+        control(list, "Save edited copy", b -> b.setMessage(Component.literal(save() ? "Saved" : "Failed")));
+        return list;
+    }
+
+    private static void control(List<Button> list, String label, Button.OnPress press) {
+        list.add(Button.builder(Component.literal(label), press).bounds(4, 4 + list.size() * 22, 100, 20).build());
+    }
+
+    /** Keeps all world data and marks the cut parts so playback skips them. */
+    private static boolean save() {
+        File copy = new File(source.getParentFile(), source.getName().replace(".rubyreplay", "") + "-cut" + System.currentTimeMillis() % 100000 + ".rubyreplay");
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(copy.toPath()))))) {
+            out.writeUTF("RUBYREPLAY");
+            out.writeInt(1);
+            boolean original = entries.stream().noneMatch(e -> e.type == 4), written = false;
+            write(out, 0, 4, new byte[]{0});
+            for (Entry e : entries) {
+                if (e.type == 4) original = e.data[0] == 1;
+                boolean show = original && cuts.stream().noneMatch(c -> e.time >= c[0] && e.time < c[1]);
+                if (show != written) write(out, e.time, 4, new byte[]{(byte) (show ? 1 : 0)});
+                written = show;
+                if (e.type != 4) write(out, e.time, e.type, e.data);
+            }
+            return true;
+        } catch (IOException e) {
+            LoggerFactory.getLogger("RubyReplay").error("Could not save the edit", e);
+            return false;
+        }
+    }
+
+    private static void write(DataOutputStream out, int at, int type, byte[] data) throws IOException {
+        out.writeInt(at);
+        out.writeByte(type);
+        out.writeInt(data.length);
+        out.write(data);
     }
 }
