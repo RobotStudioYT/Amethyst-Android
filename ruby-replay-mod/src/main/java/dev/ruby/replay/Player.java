@@ -10,6 +10,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.client.gui.GuiGraphics;
@@ -48,7 +50,7 @@ public final class Player {
     private static int camera;
     private static File source;
     private static Screen back;
-    private static boolean paused, hidden;
+    private static boolean paused, hidden, exporting;
     private static float speed = 1;
     private static int cutFrom = -1, restartAt = -1, wait, sample;
     private static List<Entry> samples = new ArrayList<>();
@@ -72,13 +74,13 @@ public final class Player {
             return;
         }
         if (!file.equals(source)) {
-            cuts.clear();
             cutFrom = -1;
         }
         source = file;
         back = parent;
         paused = false;
-        hidden = false;
+        hidden = exporting;
+        loadCuts();
         entries = list;
         samples = list.stream().filter(e -> e.type == 1).toList();
         sample = 0;
@@ -112,6 +114,14 @@ public final class Player {
             restartAt = -1;
         }
         if (entries == null) return;
+        // The app is now capturing the screen: play once from the beginning
+        if (new File(game.gameDirectory, "ruby-export-started").delete()) {
+            exporting = true;
+            restartAt = 0;
+            wait = 10;
+            exit();
+            return;
+        }
         channel.runPendingTasks();
         channel.outboundMessages().clear(); // nobody is listening
         if (!channel.isOpen() || (ticks > 0 && game.level == null)) {
@@ -119,6 +129,7 @@ public final class Player {
             return;
         }
         if (!paused) time = game.level == null ? time + 50 : Math.max(time, Math.min(time + (int) (50 * speed), total()));
+        for (int[] cut : cuts) if (game.level != null && time >= cut[0] && time < cut[1]) time = cut[1];
         // Before the world exists, packets go in as fast as the client accepts them
         int before = next;
         for (int fed = 0; next < entries.size() && fed < 2000; fed++) {
@@ -183,7 +194,14 @@ public final class Player {
         boolean swinging = (flags & 1) != 0;
         if (swinging && !swung) player.swing(InteractionHand.MAIN_HAND);
         swung = swinging;
-        if (next >= entries.size() && ticks < 1000000) {
+        if (exporting && ticks > 40 && next >= entries.size() && time >= total()) {
+            exporting = false;
+            try {
+                new File(game.gameDirectory, "ruby-export-done").createNewFile();
+            } catch (IOException ignored) {
+            }
+        }
+        if (!exporting && next >= entries.size() && ticks < 1000000) {
             ticks = 1000000;
             player.displayClientMessage(Component.literal("Ruby Replay: end of recording"), false);
         }
@@ -214,7 +232,10 @@ public final class Player {
         boolean own = shown && title.equals(Component.translatable("container.crafting").getString())
                 && player.containerMenu == player.inventoryMenu;
         if (own && !(game.screen instanceof InventoryScreen) && !(game.screen instanceof net.minecraft.client.gui.screens.PauseScreen)) game.setScreen(new InventoryScreen(player));
-        boolean container = own || (shown && player.containerMenu != player.inventoryMenu);
+        boolean creative = title.equals("ruby:creative");
+        if (creative && !(game.screen instanceof CreativeModeInventoryScreen))
+            game.setScreen(new CreativeModeInventoryScreen(player, player.connection.enabledFeatures(), false));
+        boolean container = creative || own || (shown && player.containerMenu != player.inventoryMenu);
         if (!container) {
             if (game.screen instanceof AbstractContainerScreen<?>) {
                 game.setScreen(null);
@@ -225,7 +246,8 @@ public final class Player {
         int size = in.readVarInt();
         for (int i = 0; i < size; i++) {
             ItemStack stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(in);
-            if (i < player.containerMenu.slots.size()) player.containerMenu.getSlot(i).set(stack);
+            AbstractContainerMenu menu = creative ? ((CreativeModeInventoryScreen) game.screen).getMenu() : player.containerMenu;
+            if (i < menu.slots.size()) menu.getSlot(i).set(stack);
         }
         player.containerMenu.setCarried(ItemStack.OPTIONAL_STREAM_CODEC.decode(in));
     }
@@ -245,6 +267,36 @@ public final class Player {
     static List<int[]> cuts() { return cuts; }
     static void playPause() { paused = !paused; }
     static void nextSpeed() { speed = speed >= 4 ? 0.5f : speed * 2; }
+    private static File cutFile() {
+        return new File(source.getPath() + ".cuts");
+    }
+
+    private static void loadCuts() {
+        cuts.clear();
+        try {
+            for (String line : Files.readAllLines(cutFile().toPath())) {
+                String[] part = line.split(" ");
+                cuts.add(new int[]{Integer.parseInt(part[0]), Integer.parseInt(part[1])});
+            }
+        } catch (IOException | RuntimeException none) {
+            // no cuts yet
+        }
+    }
+
+    private static void storeCuts() {
+        try {
+            Files.write(cutFile().toPath(), cuts.stream().map(c -> c[0] + " " + c[1]).toList());
+        } catch (IOException e) {
+            say("Could not keep the cut");
+        }
+    }
+
+    static void undoCut() {
+        cutFrom = -1;
+        if (!cuts.isEmpty()) cuts.remove(cuts.size() - 1);
+        storeCuts();
+    }
+
     static void cutStart() {
         cutFrom = time;
         say("Cut starts at " + time / 1000 + "s. Move forward, then press Cut ]");
@@ -259,9 +311,10 @@ public final class Player {
             say("Press [ In first, then move forward");
             return;
         }
-        say("Cut added. Press Save to keep it");
+        say("Part removed");
         cuts.add(new int[]{cutFrom, time});
         cutFrom = -1;
+        storeCuts();
     }
 
     /** Forward jumps in place; going back reloads the world, which cannot run backwards. */

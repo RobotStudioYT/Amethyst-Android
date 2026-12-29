@@ -18,6 +18,17 @@ import java.util.*;
 public final class VideoExport {
     private static final int FILE = 7301, SCREEN = 7302;
     private static Intent options;
+    public static java.io.File folder;
+
+    /** The replay reached its end: save the file and make a sound. */
+    public static void finish(Activity a) {
+        if (!VideoService.running) return;
+        a.stopService(new Intent(a, VideoService.class));
+        android.media.Ringtone tone = android.media.RingtoneManager.getRingtone(a,
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION));
+        if (tone != null) tone.play();
+        Toast.makeText(a, "Export finished", Toast.LENGTH_LONG).show();
+    }
 
     public static void toggle(Activity a) {
         if (VideoService.running) {
@@ -75,6 +86,13 @@ public final class VideoExport {
             options.putExtra("code", result).putExtra("data", data);
             if (Build.VERSION.SDK_INT >= 26) a.startForegroundService(options);
             else a.startService(options);
+            // Tell the replay to start from the beginning once capture is running
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    if (VideoService.running && folder != null) new java.io.File(folder, "ruby-export-started").createNewFile();
+                } catch (java.io.IOException ignored) {
+                }
+            }, 1500);
         }
     }
 }

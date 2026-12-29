@@ -19,15 +19,13 @@ public class EditorScreen extends Screen {
         column = 0;
         size = Math.min(width - 70, 440); // the app's HIDE GUI button is top right
         left = 4;
-        tool("\u00ab10s", () -> Player.seek(Player.time() - 10000));
-        tool(Player.paused() ? "\u25b6" : "II", Player::playPause);
-        tool("10s\u00bb", () -> Player.seek(Player.time() + 10000));
-        tool("x" + Player.speed(), Player::nextSpeed);
-        tool("[ In", Player::cutStart);
-        tool("Cut ]", Player::cutEnd);
-        tool("Save", Player::save);
-        tool("MP4", Player::export);
-        tool("Hide", Player::hide);
+        tool(Player.paused() ? "\u25b6 Play" : "II Pause", Player::playPause);
+        tool(Player.cutFrom() < 0 ? "\u2702 Cut" : "\u2702 To here", () -> {
+            if (Player.cutFrom() < 0) Player.cutStart();
+            else Player.cutEnd();
+        });
+        tool("Undo", Player::undoCut);
+        tool("Export", Player::export);
         tool("Exit", Player::exit);
         // Under the timeline drawing: tap or drag, and the jump happens once the finger rests
         addRenderableWidget(new AbstractSliderButton(left, 30, size, 20, Component.empty(), Player.time() / (double) Player.total()) {
@@ -53,7 +51,7 @@ public class EditorScreen extends Screen {
     }
 
     private void tool(String label, Runnable action) {
-        int w = size / 10;
+        int w = size / 5;
         addRenderableWidget(Button.builder(Component.literal(label), b -> {
             action.run();
             if (minecraft.screen == this) rebuildWidgets();

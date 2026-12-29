@@ -137,7 +137,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         exportWatch.post(new Runnable() {
             @Override public void run() {
                 if (isDestroyed()) return;
+                net.kdt.pojavlaunch.ruby.VideoExport.folder = new java.io.File(gameDirPath);
                 if (exportRequest.delete()) net.kdt.pojavlaunch.ruby.VideoExport.toggle(MainActivity.this);
+                if (new java.io.File(gameDirPath, "ruby-export-done").delete()) net.kdt.pojavlaunch.ruby.VideoExport.finish(MainActivity.this);
                 exportWatch.postDelayed(this, 1000);
             }
         });

@@ -8,6 +8,8 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.codec.StreamCodec;
@@ -182,10 +184,13 @@ public final class Recorder {
             items.clear();
             items.writeBoolean(game.screen != null);
             if (game.screen != null) {
-                items.writeUtf(game.screen.getTitle().getString());
-                items.writeVarInt(player.containerMenu.slots.size());
-                for (Slot slot : player.containerMenu.slots) ItemStack.OPTIONAL_STREAM_CODEC.encode(items, slot.getItem());
-                ItemStack.OPTIONAL_STREAM_CODEC.encode(items, player.containerMenu.getCarried());
+                // The creative inventory has its own menu, separate from the player's
+                boolean creative = game.screen instanceof CreativeModeInventoryScreen;
+                AbstractContainerMenu menu = creative ? ((CreativeModeInventoryScreen) game.screen).getMenu() : player.containerMenu;
+                items.writeUtf(creative ? "ruby:creative" : game.screen.getTitle().getString());
+                items.writeVarInt(menu.slots.size());
+                for (Slot slot : menu.slots) ItemStack.OPTIONAL_STREAM_CODEC.encode(items, slot.getItem());
+                ItemStack.OPTIONAL_STREAM_CODEC.encode(items, menu.getCarried());
             }
             now = ByteBufUtil.getBytes(items);
             items.release();
