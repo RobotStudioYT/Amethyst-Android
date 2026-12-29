@@ -118,8 +118,9 @@ public final class Player {
             stop();
             return;
         }
-        if (!paused) time += (int) (50 * speed);
+        if (!paused) time = game.level == null ? time + 50 : Math.max(time, Math.min(time + (int) (50 * speed), total()));
         // Before the world exists, packets go in as fast as the client accepts them
+        int before = next;
         for (int fed = 0; next < entries.size() && fed < 2000; fed++) {
             Entry e = entries.get(next);
             if (game.level != null) {
@@ -155,6 +156,8 @@ public final class Player {
             next++;
         }
         LocalPlayer player = game.player;
+        // Catching up after a jump would play every recorded sound at once
+        if (next - before > 150 || ticks < 20) game.getSoundManager().stop();
         if (game.level == null || player == null || pose == null) return;
         ticks++;
         if (game.screen == null && !hidden && ticks > 20) game.setScreen(new EditorScreen());
@@ -242,10 +245,21 @@ public final class Player {
     static List<int[]> cuts() { return cuts; }
     static void playPause() { paused = !paused; }
     static void nextSpeed() { speed = speed >= 4 ? 0.5f : speed * 2; }
-    static void cutStart() { cutFrom = time; }
+    static void cutStart() {
+        cutFrom = time;
+        say("Cut starts at " + time / 1000 + "s. Move forward, then press Cut ]");
+    }
+
+    private static void say(String text) {
+        if (Minecraft.getInstance().player != null) Minecraft.getInstance().player.displayClientMessage(Component.literal(text), false);
+    }
 
     static void cutEnd() {
-        if (cutFrom < 0 || time <= cutFrom) return;
+        if (cutFrom < 0 || time <= cutFrom) {
+            say("Press [ In first, then move forward");
+            return;
+        }
+        say("Cut added. Press Save to keep it");
         cuts.add(new int[]{cutFrom, time});
         cutFrom = -1;
     }
@@ -265,6 +279,16 @@ public final class Player {
     static void exit() {
         stop();
         Minecraft.getInstance().disconnect(new TitleScreen(), false);
+    }
+
+    /** Hides the editor and asks the app to open its MP4 and microphone window. */
+    static void export() {
+        try {
+            new File(Minecraft.getInstance().gameDirectory, "ruby-export").createNewFile();
+            hide();
+        } catch (IOException e) {
+            say("Could not start the export");
+        }
     }
 
     static void hide() {
@@ -337,8 +361,10 @@ public final class Player {
                 written = show;
                 if (e.type != 4) write(out, e.time, e.type, e.data);
             }
+            say("Saved a new copy in your replays");
             return true;
         } catch (IOException e) {
+            say("Could not save");
             LoggerFactory.getLogger("RubyReplay").error("Could not save the edit", e);
             return false;
         }

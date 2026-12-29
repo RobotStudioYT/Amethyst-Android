@@ -9,6 +9,10 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.ProtocolInfo;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.BundlePacket;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -57,13 +61,37 @@ public final class Recorder {
         inventory = screen = null;
         used = live = false;
         // Raw packets, after decompression and before decoding
-        connection.pipeline().addAfter("splitter", "ruby_tap", new ChannelInboundHandlerAdapter() {
+        ChannelInboundHandlerAdapter tap = new ChannelInboundHandlerAdapter() {
             @Override
             public void channelRead(ChannelHandlerContext context, Object message) throws Exception {
                 if (message instanceof ByteBuf data) write(context.channel(), PACKET, ByteBufUtil.getBytes(data));
+                else if (message instanceof BundlePacket<?> bundle) bundle.subPackets().forEach(part -> encode(context.channel(), part));
+                else if (message instanceof Packet<?> packet) encode(context.channel(), packet);
                 super.channelRead(context, message);
             }
-        });
+        };
+        if (connection.pipeline().get("splitter") != null) connection.pipeline().addAfter("splitter", "ruby_tap", tap);
+        else connection.pipeline().addBefore("packet_handler", "ruby_tap", tap);
+    }
+
+    private static ProtocolInfo<?> protocol;
+
+    public static void protocol(Channel connection, ProtocolInfo<?> next) {
+        if (connection == channel) protocol = next;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void encode(Channel from, Packet<?> packet) {
+        if (protocol == null) return;
+        ByteBuf buffer = Unpooled.buffer();
+        try {
+            ((StreamCodec<ByteBuf, Packet<?>>) (Object) protocol.codec()).encode(buffer, packet);
+            write(from, PACKET, ByteBufUtil.getBytes(buffer));
+        } catch (Exception e) {
+            LOG.warn("Packet not recorded: {}", packet.type(), e);
+        } finally {
+            buffer.release();
+        }
     }
 
     public static synchronized void stop(Channel connection) {

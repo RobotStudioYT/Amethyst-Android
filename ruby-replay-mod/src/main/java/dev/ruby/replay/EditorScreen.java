@@ -1,14 +1,14 @@
 package dev.ruby.replay;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** Toolbar and clickable timeline along the top, leaving the game's HUD untouched. */
 public class EditorScreen extends Screen {
-    private static final int PARTS = 50;
-    private int column, left, size;
+    private int column, left, size, target = -1, rest;
 
     EditorScreen() {
         super(Component.literal("Ruby Editor"));
@@ -17,8 +17,8 @@ public class EditorScreen extends Screen {
     @Override
     protected void init() {
         column = 0;
-        size = Math.min(width - 16, 440);
-        left = (width - size) / 2;
+        size = Math.min(width - 70, 440); // the app's HIDE GUI button is top right
+        left = 4;
         tool("\u00ab10s", () -> Player.seek(Player.time() - 10000));
         tool(Player.paused() ? "\u25b6" : "II", Player::playPause);
         tool("10s\u00bb", () -> Player.seek(Player.time() + 10000));
@@ -26,18 +26,34 @@ public class EditorScreen extends Screen {
         tool("[ In", Player::cutStart);
         tool("Cut ]", Player::cutEnd);
         tool("Save", Player::save);
+        tool("MP4", Player::export);
         tool("Hide", Player::hide);
         tool("Exit", Player::exit);
-        // Buttons under the timeline drawing: tap anywhere on it to jump there
-        for (int i = 0; i < PARTS; i++) {
-            int at = i, x = left + size * i / PARTS, w = left + size * (i + 1) / PARTS - x;
-            addRenderableWidget(Button.builder(Component.empty(), b -> Player.seek((int) ((long) Player.total() * at / PARTS)))
-                    .bounds(x, 30, w, 20).build());
+        // Under the timeline drawing: tap or drag, and the jump happens once the finger rests
+        addRenderableWidget(new AbstractSliderButton(left, 30, size, 20, Component.empty(), Player.time() / (double) Player.total()) {
+            @Override
+            protected void updateMessage() {
+            }
+
+            @Override
+            protected void applyValue() {
+                target = (int) (value * Player.total());
+                rest = 0;
+            }
+        });
+    }
+
+    @Override
+    public void tick() {
+        if (target >= 0 && ++rest >= 12) {
+            int to = target;
+            target = -1;
+            Player.seek(to);
         }
     }
 
     private void tool(String label, Runnable action) {
-        int w = size / 9;
+        int w = size / 10;
         addRenderableWidget(Button.builder(Component.literal(label), b -> {
             action.run();
             if (minecraft.screen == this) rebuildWidgets();
@@ -57,7 +73,7 @@ public class EditorScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         super.render(graphics, mouseX, mouseY, delta);
-        int total = Player.total(), now = Math.min(Player.time(), total);
+        int total = Player.total(), now = target >= 0 ? target : Math.min(Player.time(), total);
         graphics.fill(left, 30, left + size, 50, 0xFF1F1B22);
         graphics.fill(left, 34, left + size, 46, 0xFF7A1430);
         graphics.fill(left, 34, x(now), 46, 0xFFE0184A);

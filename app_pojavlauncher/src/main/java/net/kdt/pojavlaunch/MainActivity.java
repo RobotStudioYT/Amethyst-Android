@@ -130,6 +130,17 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         Tools.useANGLE = minecraftProfile.useANGLE;
 
         String gameDirPath = Tools.getGameDirPath(minecraftProfile).getAbsolutePath();
+        // The replay editor asks for an export by creating this file
+        java.io.File exportRequest = new java.io.File(gameDirPath, "ruby-export");
+        exportRequest.delete();
+        android.os.Handler exportWatch = new android.os.Handler(android.os.Looper.getMainLooper());
+        exportWatch.post(new Runnable() {
+            @Override public void run() {
+                if (isDestroyed()) return;
+                if (exportRequest.delete()) net.kdt.pojavlaunch.ruby.VideoExport.toggle(MainActivity.this);
+                exportWatch.postDelayed(this, 1000);
+            }
+        });
         MCOptionUtils.load(gameDirPath);
 
         Intent gameServiceIntent = new Intent(this, GameService.class);

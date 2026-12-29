@@ -34,7 +34,7 @@ public class ExtraPage extends Page {
         MinecraftAccount account = account(c);
         section(c, "Recording");
         toggle(c, "replay", "Ruby Replay: record servers", false);
-        Ui.add(content, Ui.text(c, "Fabric 1.21.11 فقط. التسجيل لا يعمل على: اللعب الفردي، بقية الإصدارات، Vanilla وOptiFine وForge وNeoForge، وQuilt غير مجرب. للمشاهدة اترك الزر مفعلاً واضغط Ruby Replays في القائمة الرئيسية للعبة.", 12, Ui.MUTED));
+        Ui.add(content, Ui.text(c, "Fabric 1.21.11 فقط. التسجيل لا يعمل على: بقية الإصدارات، Vanilla وOptiFine وForge وNeoForge، وQuilt غير مجرب. للمشاهدة اترك الزر مفعلاً واضغط Ruby Replays في القائمة الرئيسية للعبة.", 12, Ui.MUTED));
         if (account == null) { status("Sign in to use Discord, tiers and capes"); return; }
 
         section(c, "Discord and tiers");
