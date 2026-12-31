@@ -208,17 +208,14 @@ public final class Player {
         }
         if (exporting && !waitingForApp && ticks > 40 && next >= entries.size() && time >= total()) {
             exporting = false;
-            try {
-                StringBuilder done = new StringBuilder(source.getPath() + ".m4a");
-                int kept = 0;
-                for (int[] cut : cuts.stream().sorted((a, b) -> a[0] - b[0]).toList()) {
-                    if (cut[0] > kept) done.append('\n').append(voiceAt(kept)).append(' ').append(voiceAt(cut[0]));
-                    kept = Math.max(kept, cut[1]);
-                }
-                done.append('\n').append(voiceAt(kept)).append(' ').append(voiceAt(total()));
-                Recorder.command("ruby-export-done", done.toString());
-            } catch (IOException ignored) {
+            StringBuilder done = new StringBuilder(source.getPath() + ".m4a");
+            int kept = 0;
+            for (int[] cut : cuts.stream().sorted((a, b) -> a[0] - b[0]).toList()) {
+                if (cut[0] > kept) done.append('\n').append(voiceAt(kept)).append(' ').append(voiceAt(cut[0]));
+                kept = Math.max(kept, cut[1]);
             }
+            done.append('\n').append(voiceAt(kept)).append(' ').append(voiceAt(total()));
+            Recorder.command("ruby-export-done", done.toString());
         }
         if (!exporting && next >= entries.size() && ticks < 1000000) {
             ticks = 1000000;
