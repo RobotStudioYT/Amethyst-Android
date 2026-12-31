@@ -21,7 +21,9 @@ jobs:
             client.multiplayer.ClientPacketListener client.multiplayer.CommonListenerCookie client.multiplayer.ServerData \
             client.multiplayer.LevelLoadTracker client.multiplayer.TransferState client.telemetry.ClientTelemetryManager \
             network.protocol.configuration.ConfigurationProtocols network.protocol.login.LoginProtocols \
-            client.gui.screens.TitleScreen client.gui.screens.Screen client.player.LocalPlayer world.level.GameType; do
+            client.gui.screens.TitleScreen client.gui.screens.Screen client.player.LocalPlayer world.level.GameType client.multiplayer.ClientLevel client.sounds.SoundManager client.sounds.SoundEngine \
+            'client.sounds.SoundEngine$PlayResult' client.resources.sounds.SoundInstance client.resources.sounds.SimpleSoundInstance \
+            sounds.SoundEvent sounds.SoundSource resources.Identifier; do
             javap -p -cp "$CP" net.minecraft.$c >> signatures.txt 2>&1 || true
           done
           wc -l signatures.txt

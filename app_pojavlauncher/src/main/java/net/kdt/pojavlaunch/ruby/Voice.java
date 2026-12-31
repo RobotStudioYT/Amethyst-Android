@@ -18,6 +18,7 @@ import java.util.*;
 /** Voice over for Ruby Replay: records beside the replay, plays it back and adds it to exports. */
 public final class Voice {
     private static MediaRecorder recorder;
+    private static String recordingTo;
     private static MediaPlayer player;
 
     private static List<String> take(File file) {
@@ -45,12 +46,17 @@ public final class Voice {
             }
             List<String> voice = take(new File(folder, "ruby-voice"));
             if (voice != null) {
+                if (voice.get(0).equals("play")) stopRecording();
                 if (player != null) player.release();
                 player = null;
                 if (voice.get(0).equals("play") && new File(voice.get(1)).isFile()) {
                     player = new MediaPlayer();
                     player.setDataSource(voice.get(1));
-                    player.prepare();
+                    try {
+                        player.prepare();
+                    } catch (IOException broken) {
+                        throw new IOException("the voice file is empty or unfinished (" + new File(voice.get(1)).length() / 1024 + " KB). Record again");
+                    }
                     player.seekTo(Integer.parseInt(voice.get(2)));
                     player.start();
                 }
@@ -98,6 +104,7 @@ public final class Voice {
                 if (d.getId() == device) recorder.setPreferredDevice(d);
         }
         recorder.start();
+        recordingTo = path;
         Toast.makeText(a, "Microphone is recording", Toast.LENGTH_SHORT).show();
     }
 
@@ -105,8 +112,9 @@ public final class Voice {
         if (recorder == null) return;
         try {
             recorder.stop();
-        } catch (RuntimeException ignored) {
-            // stopped before anything was captured
+        } catch (RuntimeException nothing) {
+            if (recordingTo != null) new File(recordingTo).delete();
+            android.util.Log.e("Ruby", "The microphone captured nothing", nothing);
         }
         recorder.release();
         recorder = null;

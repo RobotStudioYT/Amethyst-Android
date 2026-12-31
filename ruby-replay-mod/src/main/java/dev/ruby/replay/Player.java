@@ -60,6 +60,7 @@ public final class Player {
     private static final List<int[]> cuts = new ArrayList<>();
 
     static void start(Minecraft game, File file, Screen parent) {
+        if (Recorder.available()) Recorder.finish(); // a recording still open has an unfinished voice file
         List<Entry> list = new ArrayList<>();
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(file.toPath()))))) {
             if (!in.readUTF().equals("RUBYREPLAY") || in.readInt() != 1) return;

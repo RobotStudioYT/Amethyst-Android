@@ -19,7 +19,7 @@ public class ExtraPage extends Page {
 
     /** The linked player, else the one with this Minecraft name, else null. */
     static JSONObject player(Context c, String name) throws Exception {
-        String id = prefs(c).getString("discordId", "");
+        String id = ""; // only the signed-in Minecraft name, until Discord ownership can be proven
         JSONArray all = new JSONArray(Net.text(Site.URL + "/api/players"));
         for (int i = 0; i < all.length(); i++) {
             JSONObject p = all.getJSONObject(i);
@@ -44,7 +44,6 @@ public class ExtraPage extends Page {
         id.setTextColor(Ui.TEXT);
         id.setHintTextColor(Ui.MUTED);
         id.setText(prefs(c).getString("discordId", ""));
-        Ui.add(content, id);
         TextView tier = Ui.text(c, "", 13, Ui.MUTED);
         Button kit = Ui.button(c, "Choose kit", false, v -> {});
         Runnable load = () -> {
@@ -84,7 +83,6 @@ public class ExtraPage extends Page {
                 .setTitle("Discord ID")
                 .setMessage("١. افتح Discord واضغط صورتك تحت (You).\n٢. اضغط الترس ⚙ ثم Advanced.\n٣. فعّل Developer Mode.\n٤. ارجع لملفك، اضغط ⋯ ثم Copy User ID.\n٥. الصقه هنا واضغط Link Discord.\n\n1. Open Discord and tap your avatar (You).\n2. Tap the gear, then Advanced.\n3. Turn on Developer Mode.\n4. Back on your profile, tap ⋯ then Copy User ID.\n5. Paste it here and tap Link Discord.")
                 .setPositiveButton("OK", null).show()), Ui.dp(c, 48), Ui.dp(c, 44), 0);
-        Ui.add(content, linkRow);
         Ui.add(content, tier);
         Ui.add(content, kit);
         toggle(c, "showMine", "Show my tier", true);
