@@ -103,10 +103,19 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private View mDrawerPullButton;
     private GyroControl mGyroControl = null;
     private ControlLayout mControlLayout;
+    private boolean rubyHidControls;
 
     /** Touch controls are hidden while a replay is being exported. */
     public void rubyControls(boolean show) {
-        mControlLayout.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        // The game surface lives inside this layout: hide only the buttons, never the layout
+        if (!show) {
+            rubyHidControls = mControlLayout.areControlVisible();
+            mControlLayout.setControlVisible(false);
+        } else if (rubyHidControls) {
+            mControlLayout.setControlVisible(true);
+            rubyHidControls = false;
+        }
+        findViewById(R.id.drawer_button).setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
     }
     private HotbarView mHotbarView;
     private FrameLayout contentFrame;
