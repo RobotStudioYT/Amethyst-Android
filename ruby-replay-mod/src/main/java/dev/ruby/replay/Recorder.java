@@ -114,6 +114,7 @@ public final class Recorder {
     }
 
     private static void close() {
+        if (used && out != null) command("ruby-mic", "stop");
         if (out != null) {
             try {
                 out.close();
@@ -125,6 +126,19 @@ public final class Recorder {
         }
         out = null;
         channel = null;
+    }
+
+    /** A message to the Android app, which owns the microphone and the audio player. */
+    static void command(String name, String text) {
+        try {
+            Files.writeString(Minecraft.getInstance().gameDirectory.toPath().resolve(name), text);
+        } catch (IOException e) {
+            LOG.warn("Could not reach the app", e);
+        }
+    }
+
+    public static void pickMic() {
+        command("ruby-mic", "pick");
     }
 
     /** True while connected to a server with the recorder attached. */
@@ -140,6 +154,7 @@ public final class Recorder {
     public static synchronized void toggle() {
         if (out == null) return;
         live = !live;
+        command("ruby-mic", !used ? "start\n" + file + ".m4a" : live ? "resume" : "pause");
         used = true;
         write(channel, MARK, new byte[]{(byte) (live ? 1 : 0)});
     }

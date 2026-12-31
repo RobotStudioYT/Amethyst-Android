@@ -27,6 +27,8 @@ public abstract class PauseScreenMixin extends Screen {
         if (Recorder.available()) {
             addRenderableWidget(Button.builder(Component.literal("Ruby Replay"), button -> Recorder.toggle())
                     .bounds(4, 4, 150, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("\ud83c\udfa4 Mic"), button -> Recorder.pickMic())
+                    .bounds(158, 4, 56, 20).build());
             addRenderableWidget(Button.builder(Component.literal("Stop and save"), button -> {
                 Recorder.finish();
                 minecraft.setScreen(null);

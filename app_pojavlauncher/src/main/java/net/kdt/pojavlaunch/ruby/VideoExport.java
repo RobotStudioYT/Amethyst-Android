@@ -22,10 +22,21 @@ public final class VideoExport {
     public static java.io.File folder;
 
     /** The replay reached its end: save the file and make a sound. */
-    public static void finish(Activity a) {
+    public static void finish(Activity a, java.io.File done) {
+        java.util.List<String> lines = null;
+        try {
+            lines = java.nio.file.Files.readAllLines(done.toPath());
+        } catch (java.io.IOException ignored) {
+        }
+        done.delete();
         ((net.kdt.pojavlaunch.MainActivity) a).rubyControls(true);
         if (!VideoService.running) return;
         a.stopService(new Intent(a, VideoService.class));
+        android.net.Uri video = options.getParcelableExtra("uri");
+        java.util.List<String> voice = lines;
+        // Wait for the recorder to close the video
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> Voice.addTo(a.getApplicationContext(), video, voice), 2000);
         android.media.Ringtone tone = android.media.RingtoneManager.getRingtone(a,
                 android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION));
         if (tone != null) tone.play();

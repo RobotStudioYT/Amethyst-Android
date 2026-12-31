@@ -52,6 +52,8 @@ public final class Player {
     private static Screen back;
     private static boolean paused, hidden, exporting, waitingForApp, announced;
     private static float speed = 1;
+    private static boolean voicing;
+    private static int voiceExpected;
     private static int cutFrom = -1, restartAt = -1, wait, sample;
     private static List<Entry> samples = new ArrayList<>();
     private static float[] cursor;
@@ -196,6 +198,7 @@ public final class Player {
         boolean swinging = (flags & 1) != 0;
         if (swinging && !swung) player.swing(InteractionHand.MAIN_HAND);
         swung = swinging;
+        voice(!paused && !waitingForApp && !exporting && speed == 1 && time < total());
         if (waitingForApp) {
             try {
                 if (!announced && ticks > 40) announced = new File(game.gameDirectory, "ruby-export-ready").createNewFile();
@@ -206,7 +209,14 @@ public final class Player {
         if (exporting && !waitingForApp && ticks > 40 && next >= entries.size() && time >= total()) {
             exporting = false;
             try {
-                new File(game.gameDirectory, "ruby-export-done").createNewFile();
+                StringBuilder done = new StringBuilder(source.getPath() + ".m4a");
+                int kept = 0;
+                for (int[] cut : cuts.stream().sorted((a, b) -> a[0] - b[0]).toList()) {
+                    if (cut[0] > kept) done.append('\n').append(voiceAt(kept)).append(' ').append(voiceAt(cut[0]));
+                    kept = Math.max(kept, cut[1]);
+                }
+                done.append('\n').append(voiceAt(kept)).append(' ').append(voiceAt(total()));
+                Recorder.command("ruby-export-done", done.toString());
             } catch (IOException ignored) {
             }
         }
@@ -261,7 +271,32 @@ public final class Player {
         player.containerMenu.setCarried(ItemStack.OPTIONAL_STREAM_CODEC.decode(in));
     }
 
+    /** Position in the voice file, which was only recorded while recording was not paused. */
+    private static int voiceAt(int at) {
+        int sum = 0, since = entries.stream().anyMatch(e -> e.type == 4) ? -1 : 0;
+        for (Entry e : entries) {
+            if (e.type != 4 || e.time > at) continue;
+            if (e.data[0] == 1) since = e.time;
+            else if (since >= 0) {
+                sum += e.time - since;
+                since = -1;
+            }
+        }
+        return since >= 0 ? sum + at - since : sum;
+    }
+
+    private static void voice(boolean play) {
+        boolean jumped = play && voicing && Math.abs(time - voiceExpected) > 600;
+        if (play != voicing || jumped) {
+            Recorder.command("ruby-voice", play ? "play\n" + source.getPath() + ".m4a\n" + voiceAt(time) : "stop");
+        }
+        voicing = play;
+        voiceExpected = time + 50;
+    }
+
     private static void stop() {
+        if (voicing) Recorder.command("ruby-voice", "stop");
+        voicing = false;
         entries = null;
         Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
         channel.close();
