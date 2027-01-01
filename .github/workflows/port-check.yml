@@ -1,0 +1,37 @@
+name: Replay 26.4 port check
+on:
+  push:
+    paths: ['.github/workflows/port-check.yml']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.8.0" }
+      - name: Compile the replay against 26.4
+        working-directory: ruby-replay-mod
+        run: |
+          cat > build.gradle <<'G'
+          plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
+          dependencies {
+              minecraft 'com.mojang:minecraft:26.4'
+              implementation 'net.fabricmc:fabric-loader:0.20.1'
+          }
+          tasks.withType(JavaCompile).configureEach { options.release = 25; options.compilerArgs += ['-Xmaxerrs', '500'] }
+          G
+          gradle compileJava > ../port-errors.txt 2>&1 || true
+      - name: Dump the class signatures
+        run: |
+          JARS=$(find ruby-replay-mod/.gradle "$HOME/.gradle" -name '*.jar' -path '*minecraft*' ! -name '*sources*')
+          CP=$(echo "$JARS" | tr '\n' ':')
+          NAMES=$(for j in $JARS; do unzip -Z1 "$j" 2>/dev/null; done | grep -E '^(com/mojang/.*/)?.*\.class$' | grep -E '/(Connection|ProtocolInfo|Minecraft|Options|CameraType|LocalPlayer|Inventory|ItemStack|MultiPlayerGameMode|ClientLevel|SoundManager|SoundEngine|SoundEngine\$PlayResult|SoundInstance|SoundSource|Identifier|Screen|TitleScreen|PauseScreen|AbstractContainerScreen|CreativeModeInventoryScreen|InventoryScreen|GuiGraphics|GuiGraphicsExtractor|Gui|ClientHandshakePacketListenerImpl|ClientPacketListener|ServerData|LevelLoadTracker|RegistryFriendlyByteBuf|Button|AbstractSliderButton|Window|MouseHandler)\.class$' | sed 's/\.class$//; s#/#.#g' | sort -u)
+          for c in $NAMES; do javap -p -cp "$CP" "$c" >> signatures-26.4.txt 2>&1 || true; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-26.4
+          path: |
+            port-errors.txt
+            signatures-26.4.txt

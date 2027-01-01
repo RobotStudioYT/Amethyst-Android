@@ -71,7 +71,7 @@ public final class RubyGame {
             String kit = extra.getString("kit", "sword"), tier = "";
             try {
                 JSONObject p = ExtraPage.player(context, account.username);
-                if (p != null && p.optString("username").equalsIgnoreCase(account.username)) tier = p.getJSONObject("tiers").optString(kit);
+                if (p != null) tier = p.getJSONObject("tiers").optString(kit);
             } catch (Exception e) {
                 Log.w("Ruby", "Tier is not available", e);
             }

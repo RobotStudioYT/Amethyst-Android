@@ -19,11 +19,13 @@ public class ExtraPage extends Page {
 
     /** The linked player, else the one with this Minecraft name, else null. */
     static JSONObject player(Context c, String name) throws Exception {
-        String id = ""; // only the signed-in Minecraft name, until Discord ownership can be proven
+        // Only a Discord account that sent the one-time code counts
+        String id = new JSONObject(Net.text(Site.URL + "/api/link/" + name)).optString("discordId");
+        if (id.isEmpty()) return null;
         JSONArray all = new JSONArray(Net.text(Site.URL + "/api/players"));
         for (int i = 0; i < all.length(); i++) {
             JSONObject p = all.getJSONObject(i);
-            if (id.isEmpty() ? p.optString("username").equalsIgnoreCase(name) : p.optString("discordId").equals(id)) return p;
+            if (p.optString("discordId").equals(id)) return p;
         }
         return null;
     }
@@ -83,6 +85,18 @@ public class ExtraPage extends Page {
                 .setTitle("Discord ID")
                 .setMessage("١. افتح Discord واضغط صورتك تحت (You).\n٢. اضغط الترس ⚙ ثم Advanced.\n٣. فعّل Developer Mode.\n٤. ارجع لملفك، اضغط ⋯ ثم Copy User ID.\n٥. الصقه هنا واضغط Link Discord.\n\n1. Open Discord and tap your avatar (You).\n2. Tap the gear, then Advanced.\n3. Turn on Developer Mode.\n4. Back on your profile, tap ⋯ then Copy User ID.\n5. Paste it here and tap Link Discord.")
                 .setPositiveButton("OK", null).show()), Ui.dp(c, 48), Ui.dp(c, 44), 0);
+        Ui.add(content, Ui.button(c, "Link Discord", true, v -> {
+            status("Getting a code...");
+            Ui.run(() -> new JSONObject(Site.prove(account, "/api/link/start", new JSONObject())).getString("code"), (String code, String error) -> {
+                if (code == null) { status(error); return; }
+                status("");
+                ((android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE))
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Ruby", code));
+                new AlertDialog.Builder(c).setTitle(code)
+                        .setMessage("انسخنا الكود. أرسله في أي روم بسيرفر Ruby خلال 30 ثانية، وبعدها اضغط تم.\nلا ترسل أبداً كود أعطاك إياه شخص ثاني.\n\nSend this code in the Ruby Discord within 30 seconds, then tap Done. Never send a code someone else gave you.")
+                        .setPositiveButton("تم / Done", (d, i) -> load.run()).show();
+            });
+        }));
         Ui.add(content, tier);
         Ui.add(content, kit);
         toggle(c, "showMine", "Show my tier", true);
